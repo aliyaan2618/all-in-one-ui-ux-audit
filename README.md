@@ -26,8 +26,13 @@ Menu names can differ between app versions. In chat, the measuring script may be
 
 ### Claude Code
 
+Send these one at a time; the app accepts one `/plugin` command per message.
+
 ```
 /plugin marketplace add aliyaan2618/all-in-one-ui-ux-audit
+```
+
+```
 /plugin install all-in-one-ui-ux-audit@all-in-one-ui-ux-audit
 ```
 
