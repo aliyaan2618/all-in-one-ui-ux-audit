@@ -1,0 +1,16 @@
+name: release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  zip:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: git archive --format=zip --prefix=all-in-one-ui-ux-audit/ --add-file=LICENSE -o all-in-one-ui-ux-audit.zip HEAD:skills/all-in-one-ui-ux-audit
+      - run: gh release create "$GITHUB_REF_NAME" all-in-one-ui-ux-audit.zip --title "$GITHUB_REF_NAME" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -29,6 +29,7 @@ Measure first, judge second, and report only what you can show evidence for.
    node scripts/analyze.mjs <report-dir>
    ```
    Options: `--config audit.config.json`, `--widths 320,375,1440`, `--browsers chromium,firefox,webkit`, `--color-scheme dark`. Install the extra engines before using them. Run captures one after another.
+   **If the script cannot run** (no Node, browser download blocked, or the site unreachable, as can happen in the Claude app): use the browser tools available, at 375, 768 and 1440px, and read computed styles with page JavaScript. With no browser either, audit the screenshots or code the user gives. Say in the report which route you used and mark unmeasured checks "not tested".
 4. **Read** `findings.md`, then open the screenshots. Confirm each finding on screen and drop false positives, saying why.
 5. **Judge** what numbers cannot: load only the reference files you need from the table.
 6. **Web quality.** Run the `web-quality-audit` skill for performance, accessibility, SEO and best practices. If it is not installed, say so in the report and tell the user: `npx skills add addyosmani/web-quality-skills`.

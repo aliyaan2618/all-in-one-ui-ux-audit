@@ -6,6 +6,24 @@ A Playwright script measures what can be measured, and the agent judges the rest
 
 ## Install
 
+### Claude app (web and desktop)
+
+**Easiest: upload one file.**
+
+1. Download [all-in-one-ui-ux-audit.zip](https://github.com/aliyaan2618/all-in-one-ui-ux-audit/releases/latest/download/all-in-one-ui-ux-audit.zip).
+2. Turn on **Settings > Capabilities > Code execution and file creation**.
+3. Open **Customize > Skills**, choose **+**, then **Upload a skill**, and pick the ZIP.
+
+This adds only this skill. For the web-quality skills too, use the plugin route.
+
+**With web-quality skills: add the plugin marketplace.**
+
+1. Open **Customize > Plugins**, then **Add > Add marketplace**.
+2. Enter `aliyaan2618/all-in-one-ui-ux-audit`.
+3. Install **all-in-one-ui-ux-audit** and **web-quality-skills**. The app may not add the second one by itself.
+
+Menu names can differ between app versions. In chat, the measuring script may be unable to download a browser or reach your site. The skill then uses browser tools or your screenshots, and says what it did not measure. For full measurements, use Claude Code.
+
 ### Claude Code
 
 ```
