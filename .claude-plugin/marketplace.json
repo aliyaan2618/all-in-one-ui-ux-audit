@@ -1,0 +1,24 @@
+{
+  "name": "all-in-one-ui-ux-audit",
+  "owner": {
+    "name": "aliyaan2618"
+  },
+  "metadata": {
+    "description": "All-in-one UI/UX audit skill: responsiveness, color and font consistency, components, states, flows, forms, links and accessibility, on top of web-quality-skills."
+  },
+  "plugins": [
+    {
+      "name": "all-in-one-ui-ux-audit",
+      "source": "./",
+      "description": "All-in-one UI/UX audit skill: responsiveness, color and font consistency, components, states, flows, forms, links and accessibility, on top of web-quality-skills."
+    },
+    {
+      "name": "web-quality-skills",
+      "source": {
+        "source": "github",
+        "repo": "addyosmani/web-quality-skills"
+      },
+      "description": "Performance, Core Web Vitals, accessibility, SEO and best practices skills by Addy Osmani."
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "name": "all-in-one-ui-ux-audit",
+  "plugins": [
+    {
+      "name": "all-in-one-ui-ux-audit",
+      "description": "All-in-one UI/UX audit skill: responsiveness, color and font consistency, components, states, flows, forms, links and accessibility, on top of web-quality-skills.",
+      "source": {
+        "source": "local",
+        "path": "./codex"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

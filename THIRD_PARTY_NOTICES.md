@@ -1,0 +1,17 @@
+# Sources
+
+No code or text files are copied from these projects. Their checks and thresholds informed our own wording, and `docs/COVERAGE.md` maps them.
+
+| Project | License | Copyright |
+|---|---|---|
+| [addyosmani/web-quality-skills](https://github.com/addyosmani/web-quality-skills) (installed as a dependency) | MIT | 2026 Addy Osmani |
+| [jezweb/claude-skills](https://github.com/jezweb/claude-skills) | MIT | 2025 Jeremy Dawes (Jezweb) |
+| [secondsky/claude-skills](https://github.com/secondsky/claude-skills) | MIT | its authors |
+| [Suhas2703/accessibility-audit-skill](https://github.com/Suhas2703/accessibility-audit-skill) | MIT | 2026 Suhas B M |
+| [84emllc/claude-wcag-skill](https://github.com/84emllc/claude-wcag-skill) | MIT | 2026 84EM LLC |
+| [dequelabs/axe-accessibility](https://github.com/dequelabs/axe-accessibility) | MIT | 2026 Deque Systems, Inc. |
+| [lackeyjb/playwright-skill](https://github.com/lackeyjb/playwright-skill) | MIT | 2025 lackeyjb |
+| [anthropics/knowledge-work-plugins](https://github.com/anthropics/knowledge-work-plugins) | Apache-2.0 | Anthropic |
+| [az9713/playwright-ui-testing](https://github.com/az9713/playwright-ui-testing) | no license file | test areas only, nothing copied |
+
+npm dependencies: [axe-core](https://github.com/dequelabs/axe-core) (MPL-2.0) and [Playwright](https://github.com/microsoft/playwright) (Apache-2.0), installed by the user and not redistributed here.

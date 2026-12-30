@@ -1,0 +1,18 @@
+{
+  "name": "all-in-one-ui-ux-audit",
+  "description": "All-in-one UI/UX audit skill: responsiveness, color and font consistency, components, states, flows, forms, links and accessibility, on top of web-quality-skills.",
+  "version": "0.1.0",
+  "author": {
+    "name": "aliyaan2618",
+    "url": "https://github.com/aliyaan2618"
+  },
+  "homepage": "https://github.com/aliyaan2618/all-in-one-ui-ux-audit",
+  "repository": "https://github.com/aliyaan2618/all-in-one-ui-ux-audit",
+  "license": "MIT",
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "All-in-one UI/UX Audit",
+    "shortDescription": "UI/UX audit of a website with screenshots and computed styles.",
+    "category": "Productivity"
+  }
+}

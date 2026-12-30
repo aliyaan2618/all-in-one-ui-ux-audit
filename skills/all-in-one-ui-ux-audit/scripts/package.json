@@ -1,0 +1,11 @@
+{
+  "name": "all-in-one-ui-ux-audit-scripts",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "axe-core": "^4.10.0",
+    "playwright": "^1.50.0"
+  }
+}

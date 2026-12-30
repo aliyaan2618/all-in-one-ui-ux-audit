@@ -1,0 +1,190 @@
+#!/usr/bin/env node
+// Turn styles.json from capture.mjs into findings. Every rule is measurable; judgment stays with the agent.
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const SEVERITY = ['Critical', 'High', 'Medium', 'Low'];
+const AXE_SEVERITY = { critical: 'Critical', serious: 'High', moderate: 'Medium', minor: 'Low' };
+
+export const parseColor = (value) => {
+  if (!value) return null;
+  if (value.startsWith('#')) {
+    const h = value.length === 4 ? [...value.slice(1)].map((c) => c + c).join('') : value.slice(1);
+    return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
+  }
+  const m = value.match(/^rgba?\(([^)]+)\)/);
+  if (!m) return null;
+  const [r, g, b, a = 1] = m[1].split(/[\s,/]+/).filter(Boolean).map(Number);
+  return a === 0 ? null : [r, g, b];
+};
+const hex = (c) => '#' + c.map((n) => Math.round(n).toString(16).padStart(2, '0')).join('');
+const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const isGray = (c) => Math.max(...c) - Math.min(...c) < 24;
+const luminance = (c) => {
+  const [r, g, b] = c.map((n) => { const v = n / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+export const contrast = (a, b) => {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+};
+// Blend the foreground toward black or white until it passes, keeping the hue as close as possible.
+export const passingColor = (fg, bg, required) => {
+  for (let step = 0; step <= 100; step++) {
+    for (const end of [0, 255]) {
+      const c = fg.map((n) => Math.round(n + ((end - n) * step) / 100));
+      if (contrast(c, bg) >= required) return hex(c);
+    }
+  }
+  return null;
+};
+
+// Next.js renames fonts to __Inter_4d2437 and __Inter_Fallback_4d2437; report them as Inter.
+export const family = (value) => value.split(',')[0].trim().replace(/^["']|["']$/g, '')
+  .replace(/^__(.+?)(_Fallback)?_[0-9a-f]{6}$/, '$1').replace(/_/g, ' ');
+const isMono = (name) => /mono|monaco|fira code|consolas|courier|menlo/i.test(name);
+const count = (values) => values.reduce((m, v) => m.set(v, (m.get(v) ?? 0) + 1), new Map());
+
+export function analyze(data, config = {}) {
+  const findings = new Map();
+  const add = (rule, severity, area, evidence, fix, page) => {
+    const key = `${rule}|${page?.url ?? 'site'}|${evidence}`;
+    const found = findings.get(key);
+    if (found) {
+      if (page?.width && !found.widths.includes(page.width)) found.widths.push(page.width);
+      return;
+    }
+    findings.set(key, {
+      rule, severity, area, page: page?.url ?? 'site', widths: page?.width ? [page.width] : [],
+      evidence, screenshot: page?.screenshot ?? null, fix,
+    });
+  };
+
+  for (const p of data.pages) {
+    if (p.horizontalOverflow > 1) add('overflow-x', 'High', 'responsive', `page scrolls sideways; first culprit ${p.overflowing[0]?.selector ?? 'unknown'}`, 'Replace fixed widths, 100vw or negative margins with fluid sizing.', p);
+    for (const e of p.clipped) add('clipped-text', 'High', 'responsive', `${e.selector} cuts off "${e.text}"`, 'Let the box grow or wrap the text.', p);
+    for (const e of p.vertical) add('vertical-text', 'High', 'responsive', `${e.selector} stacks "${e.text}" one letter per line`, 'Give the column a minimum width or stack the layout.', p);
+    if (p.width < 768) {
+      for (const t of p.targets) {
+        const small = Math.min(t.width, t.height);
+        if (small < 24 && !t.spaced) add('target-size', 'High', 'responsive', `${t.selector} is ${t.width}x${t.height}px`, 'Make the target at least 24x24px, ideally 44x44px.', p);
+        else if (small < 44) add('target-comfort', 'Low', 'responsive', `${t.selector} is ${t.width}x${t.height}px`, 'Grow the target to 44x44px.', p);
+      }
+    }
+    for (const e of p.elements.filter((e) => e.text && e.fontSize < 12)) add('tiny-text', 'Medium', 'typography', `${e.selector} is ${e.fontSize}px`, 'Use at least 12px, 16px for body text.', p);
+    if (p.width < 768) for (const e of p.elements.filter((e) => e.tag === 'p' && e.text.length > 60 && e.fontSize >= 12 && e.fontSize < 16)) add('small-body-text', 'Low', 'typography', `${e.selector} is ${e.fontSize}px on mobile`, 'Use 16px body text on small screens.', p);
+    for (const i of p.images) {
+      if (i.broken) add('broken-image', 'High', 'states', `${i.src} does not load`, 'Fix the source or remove the image.', p);
+      if (i.distorted) add('distorted-image', 'Medium', 'responsive', `${i.selector} is stretched`, 'Set object-fit or keep the aspect ratio.', p);
+    }
+    if (!p.viewportMeta) add('no-viewport-meta', 'High', 'responsive', 'no viewport meta tag', 'Add <meta name="viewport" content="width=device-width, initial-scale=1">.', p);
+    else if (/user-scalable\s*=\s*(no|0)|maximum-scale\s*=\s*1(\.0)?\b/.test(p.viewportMeta)) add('zoom-blocked', 'High', 'accessibility', p.viewportMeta, 'Remove user-scalable=no and maximum-scale.', p);
+    if (!p.title) add('no-title', 'Medium', 'content', 'page has no title', 'Add a unique title.', p);
+    if (!p.lang) add('no-lang', 'Medium', 'accessibility', '<html> has no lang', 'Set the page language.', p);
+    if (p.duplicateIds.length) add('duplicate-id', 'Medium', 'accessibility', p.duplicateIds.join(', '), 'Make every id unique.', p);
+    if (p.placeholderText.length) add('placeholder-text', 'High', 'content', p.placeholderText.join(', '), 'Replace template or placeholder output with real content.', p);
+    for (const a of new Set(p.missingAnchors)) add('broken-anchor', 'Medium', 'links', `${a} has no target`, 'Add the id or fix the link.', p);
+    for (const l of p.links.filter((l) => l.target === '_blank' && !/noopener|noreferrer/.test(l.rel))) add('blank-without-rel', 'Low', 'links', l.href, 'Add rel="noopener".', p);
+    const h1 = p.headings.filter((h) => h.level === 1).length;
+    if (h1 !== 1) add('h1-count', 'Low', 'typography', `${h1} h1 headings`, 'Use one h1 that names the page.', p);
+    p.headings.forEach((h, i) => { if (i && h.level - p.headings[i - 1].level > 1) add('heading-skip', 'Low', 'accessibility', `h${p.headings[i - 1].level} to h${h.level} at "${h.text}"`, 'Do not skip heading levels.', p); });
+    for (const m of p.consoleErrors) add(`console-${m.type}`, m.type === 'error' ? 'High' : 'Low', 'states', m.text, 'Fix the script or resource that logs this.', p);
+    for (const r of p.failedRequests) add('failed-request', r.status >= 500 ? 'Critical' : 'High', 'states', `${r.status} ${r.url}`, 'Fix the endpoint or the reference to it.', p);
+
+    for (const v of p.axe?.violations ?? []) {
+      let detail = `${v.help} (${v.count} element${v.count > 1 ? 's' : ''}, e.g. ${v.nodes[0]?.target})`;
+      const d = v.nodes[0]?.data;
+      if (v.id === 'color-contrast' && d?.fgColor && d?.bgColor) {
+        const need = parseFloat(d.expectedContrastRatio) || 4.5;
+        const better = passingColor(parseColor(d.fgColor), parseColor(d.bgColor), need);
+        detail += `; ${d.fgColor} on ${d.bgColor} is ${d.contrastRatio}:1, try ${better}`;
+      }
+      add(`axe-${v.id}`, AXE_SEVERITY[v.impact] ?? 'Medium', v.id === 'color-contrast' ? 'color' : 'accessibility', detail, 'Apply the axe-core rule guidance.', p);
+    }
+    if (p.keyboard?.trap) add('keyboard-trap', 'Critical', 'accessibility', `focus stays on ${p.keyboard.trap}`, 'Let Tab and Escape leave the element.', p);
+    for (const label of p.keyboard?.noFocusStyle ?? []) add('no-focus-style', 'High', 'states', `${label} looks the same when focused`, 'Add a visible :focus-visible style.', p);
+    for (const label of p.noHoverChange ?? []) add('no-hover-style', 'Low', 'states', `button "${label}" does not change on hover`, 'Add a hover style.', p);
+  }
+
+  for (const b of data.links.broken) add('broken-link', typeof b.status === 'number' && b.status >= 500 ? 'Critical' : 'High', 'links', `${b.status} ${b.url}`, 'Fix or remove the link.');
+
+  // Site-wide consistency, measured on desktop so responsive variants are not counted as drift.
+  const desktop = data.pages.filter((p) => p.width >= 1280);
+  const sample = desktop.length ? desktop.filter((p) => p.width === Math.min(...desktop.map((d) => d.width))) : data.pages;
+  const elements = sample.flatMap((p) => p.elements);
+  const inferred = {};
+
+  const fonts = count(elements.filter((e) => e.text).map((e) => family(e.fontFamily)));
+  inferred.fonts = [...fonts.keys()];
+  if (config.fonts) {
+    const allowed = new Set(config.fonts.map((f) => f.toLowerCase()));
+    for (const [f, n] of fonts) if (!allowed.has(f.toLowerCase())) add('off-brand-font', 'High', 'typography', `"${f}" on ${n} elements`, `Use ${config.fonts.join(' or ')}.`);
+  } else {
+    const text = [...fonts.keys()].filter((f) => !isMono(f));
+    if (text.length > 3) add('too-many-fonts', 'Medium', 'typography', `${text.length} families: ${text.join(', ')}`, 'Keep to two or three families.');
+  }
+
+  const sizes = count(elements.filter((e) => e.text).map((e) => e.fontSize));
+  if (sizes.size > 10) add('type-scale', 'Medium', 'typography', `${sizes.size} font sizes: ${[...sizes.keys()].sort((a, b) => a - b).join(', ')}`, 'Reduce to a type scale of about 6 to 8 sizes.');
+
+  const colors = count(elements.flatMap((e) => [e.text ? e.color : null, e.background, e.borderColor]).map(parseColor).filter(Boolean).map(hex));
+  const list = [...colors].sort((a, b) => b[1] - a[1]).map(([c]) => c);
+  // The most common strongly colored button or link color; slate grays are not a brand color.
+  const vivid = (c) => c && Math.max(...c) - Math.min(...c) >= 80;
+  const actions = count(elements.filter((e) => e.isButton || e.tag === 'a').flatMap((e) => [e.background, e.color]).map(parseColor).filter(vivid).map(hex));
+  inferred.primaryColor = [...actions].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+  const near = [];
+  list.forEach((c, i) => { const twin = list.slice(0, i).find((o) => distance(parseColor(c), parseColor(o)) < 12); if (twin) near.push(`${c}~${twin}`); });
+  if (near.length) add('near-duplicate-colors', 'Low', 'color', near.slice(0, 10).join(', '), 'Merge near-identical shades into one token.');
+  if (list.length > 15) add('palette-size', 'Medium', 'color', `${list.length} distinct colors`, 'Move colors to a smaller set of tokens.');
+
+  const buttons = elements.filter((e) => e.isButton);
+  if (config.primaryColor) {
+    const primary = parseColor(config.primaryColor);
+    if (!primary) throw new Error('primaryColor must be #rgb, #rrggbb or rgb()');
+    const off = count(buttons.map((b) => parseColor(b.background)).filter((c) => c && !isGray(c) && distance(c, primary) > 40).map(hex));
+    for (const [c, n] of off) add('off-primary-button', 'Medium', 'color', `${n} button(s) filled ${c}, primary is ${config.primaryColor}`, 'Use the primary color for primary actions, or a semantic color with a clear purpose.');
+  }
+  const styles = count(buttons.map((b) => [b.radius, b.height, b.fontSize, b.fontWeight].join('/')));
+  if (styles.size > 4) add('button-variants', 'Medium', 'components', `${styles.size} button shapes (radius/height/size/weight): ${[...styles.keys()].slice(0, 8).join(', ')}`, 'Define a few button variants and reuse them.');
+  const radii = count(elements.map((e) => e.radius).filter((r) => r !== '0px' && !r.includes('%')));
+  if (radii.size > 5) add('radius-variety', 'Low', 'layout-spacing', `${radii.size} corner radii: ${[...radii.keys()].join(', ')}`, 'Use a small radius scale.');
+  const shadows = count(elements.map((e) => e.shadow).filter((s) => s !== 'none'));
+  if (shadows.size > 4) add('shadow-variety', 'Low', 'layout-spacing', `${shadows.size} shadow styles`, 'Use one or two elevation levels.');
+  const spacing = elements.flatMap((e) => e.spacing);
+  const off = spacing.filter((n) => Math.abs(n - Math.round(n / 4) * 4) > 0.5);
+  if (spacing.length > 20 && off.length / spacing.length > 0.15) add('off-scale-spacing', 'Low', 'layout-spacing', `${Math.round((off.length / spacing.length) * 100)}% of margins, paddings and gaps are not multiples of 4px`, 'Use a 4px or 8px spacing scale.');
+
+  for (const [key, f] of findings) if (config.ignore?.includes(f.rule)) findings.delete(key);
+
+  const sorted = [...findings.values()].sort((a, b) => SEVERITY.indexOf(a.severity) - SEVERITY.indexOf(b.severity));
+  return { findings: sorted, inferred: { ...inferred, used: { primaryColor: !config.primaryColor, fonts: !config.fonts } }, failures: data.failures };
+}
+
+export function toMarkdown(result, data) {
+  const cell = (s) => String(s).replace(/\|/g, '\\|').replace(/\s+/g, ' ');
+  const counts = SEVERITY.map((s) => `${s}: ${result.findings.filter((f) => f.severity === s).length}`).join(', ');
+  const rows = result.findings.map((f) => `| ${f.severity} | ${f.area} | ${f.rule} | ${cell(f.page)} | ${f.widths.join(', ') || '-'} | ${cell(f.evidence)} | ${f.screenshot ?? '-'} | ${cell(f.fix)} |`);
+  return [
+    '# Measured findings', '', counts, '',
+    `Pages: ${data.urls.length}. Widths: ${data.widths.join(', ')}. Links checked: ${data.links.checked} (${data.links.skipped} skipped).`,
+    result.inferred.used.fonts ? `Fonts were inferred from the site: ${result.inferred.fonts.join(', ')}.` : '',
+    result.inferred.used.primaryColor ? `Primary color was inferred: ${result.inferred.primaryColor}.` : '', '',
+    '| Severity | Area | Rule | Page | Widths | Evidence | Screenshot | Suggested fix |', '|---|---|---|---|---|---|---|---|', ...rows, '',
+    ...(data.failures.length ? ['## Not captured', '', ...data.failures.map((f) => `- ${f.browser} ${f.width} ${f.url}: ${f.error}`), ''] : []),
+  ].join('\n');
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+  const [dir, flag, file] = process.argv.slice(2);
+  if (!dir || (flag && (flag !== '--config' || !file))) {
+    console.error('usage: analyze.mjs <capture-dir> [--config audit.config.json]');
+    process.exit(2);
+  }
+  const data = JSON.parse(readFileSync(join(dir, 'styles.json'), 'utf8'));
+  const result = analyze(data, file ? JSON.parse(readFileSync(file, 'utf8')) : {});
+  writeFileSync(join(dir, 'findings.json'), JSON.stringify(result, null, 2));
+  writeFileSync(join(dir, 'findings.md'), toMarkdown(result, data));
+  console.log(join(dir, 'findings.md'));
+}

@@ -1,0 +1,18 @@
+# Forms
+
+Inspect markup on any site. Submitting is **[test-site]**.
+
+- **FRM-01** Every field has a visible label; the placeholder is not the label.
+- **FRM-02** Required fields and formats are explained before typing.
+- **FRM-03** Correct `type`, `inputmode` and `autocomplete`; 16px text so phones do not zoom.
+- **FRM-04** Paste and password managers work; one-time code fields accept paste.
+- **FRM-05** Tab order follows the form; Enter submits.
+- **FRM-06** Valid input succeeds and confirms. **[test-site]**
+- **FRM-07** Each empty or invalid field shows its own message next to it, saying how to fix it, linked with `aria-describedby`; focus moves to the first. **[test-site]**
+- **FRM-08** Validation runs after leaving a field, not while typing, and clears when fixed. Server messages are shown. **[test-site]**
+- **FRM-09** Length limits, whitespace-only input, special characters and emoji are handled. **[test-site]**
+- **FRM-10** Submit cannot fire twice and shows loading. **[test-site]**
+- **FRM-11** Multi-step forms keep data when going back and show progress. **[test-site]**
+- **FRM-12** Uploads accept valid files, reject wrong type or size with a reason, and drag and drop works where offered. **[test-site]**
+- **FRM-13** Reset clears only when the user asks for it.
+- **FRM-14** Public forms have spam protection that is usable without solving puzzles.
