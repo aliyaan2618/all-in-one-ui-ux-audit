@@ -62,6 +62,8 @@ node analyze.mjs /tmp/report
 
 ## Coverage
 
+[docs/PIPELINE.md](docs/PIPELINE.md) shows the audit steps and lists every check.
+
 [docs/COVERAGE.md](docs/COVERAGE.md) lists where each source test lives, and what was left out and why. Sources are credited in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## License
