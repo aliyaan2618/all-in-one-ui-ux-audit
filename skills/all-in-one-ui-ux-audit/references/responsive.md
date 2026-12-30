@@ -23,4 +23,6 @@ Check in screenshots or a browser:
 - **RSP-17** Forced colors: controls and focus rings stay visible.
 - **RSP-18** Long strings: 50+ character words and German-length labels do not break layout.
 - **RSP-19** `dir="rtl"`: layout and directional icons mirror. CJK text has enough line height and a fallback font.
+- **RSP-21** Full-bleed layouts respect notch safe areas (`env(safe-area-inset-*)`); modals use `overscroll-behavior: contain`.
+- **RSP-22** Lists over about 50 items are virtualized or paged; images have width and height.
 - **RSP-20** Repeat in Firefox and WebKit: layout, fonts, native date and color inputs, scroll snap and animations behave the same. Real devices are not covered; say so.

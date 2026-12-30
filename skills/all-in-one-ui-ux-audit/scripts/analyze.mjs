@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const SEVERITY = ['Critical', 'High', 'Medium', 'Low'];
+const GROUP = new Set(['target-size', 'target-comfort', 'tiny-text', 'small-body-text', 'blank-without-rel', 'clipped-text', 'vertical-text', 'broken-image', 'distorted-image', 'no-focus-style', 'no-hover-style', 'html-invalid', 'console-warning', 'heading-skip', 'field-without-label', 'no-autocomplete', 'vague-link-text']);
 const AXE_SEVERITY = { critical: 'Critical', serious: 'High', moderate: 'Medium', minor: 'Low' };
 
 export const parseColor = (value) => {
@@ -89,10 +90,20 @@ export function analyze(data, config = {}) {
     const h1 = p.headings.filter((h) => h.level === 1).length;
     if (h1 !== 1) add('h1-count', 'Low', 'typography', `${h1} h1 headings`, 'Use one h1 that names the page.', p);
     p.headings.forEach((h, i) => { if (i && h.level - p.headings[i - 1].level > 1) add('heading-skip', 'Low', 'accessibility', `h${p.headings[i - 1].level} to h${h.level} at "${h.text}"`, 'Do not skip heading levels.', p); });
-    for (const m of p.consoleErrors) add(`console-${m.type}`, m.type === 'error' ? 'High' : 'Low', 'states', m.text, 'Fix the script or resource that logs this.', p);
-    for (const r of p.failedRequests) add('failed-request', r.status >= 500 ? 'Critical' : 'High', 'states', `${r.status} ${r.url}`, 'Fix the endpoint or the reference to it.', p);
+    for (const m of p.consoleErrors.filter((m) => !(p.failedRequests.length && m.text.startsWith('Failed to load resource')))) add(`console-${m.type}`, m.type === 'error' ? 'High' : 'Low', 'states', m.text, 'Fix the script or resource that logs this.', p);
+    const images = new Set(p.images.filter((i) => i.broken).map((i) => i.src));
+    for (const r of p.failedRequests.filter((r) => !images.has(r.url))) add('failed-request', r.status >= 500 ? 'Critical' : 'High', 'states', `${r.status} ${r.url}`, 'Fix the endpoint or the reference to it.', p);
 
+    for (const f of p.fields ?? []) {
+      if (f.pasteBlocked) add('paste-blocked', 'High', 'forms', `${f.selector} blocks paste`, 'Remove the paste handler; it breaks password managers.', p);
+      if (!f.labelled) add('field-without-label', 'High', 'forms', `${f.selector} has no label`, 'Add a visible <label>; a placeholder is not one.', p);
+      if (f.type === 'text' && /e-?mail/.test(f.hint)) add('wrong-input-type', 'Medium', 'forms', `${f.selector} is type=text for an email`, 'Use type="email".', p);
+      if ((f.type === 'password' || /e-?mail|phone|first.?name|last.?name/.test(f.hint)) && !f.autocomplete) add('no-autocomplete', 'Low', 'forms', `${f.selector} has no autocomplete`, 'Set the autocomplete token.', p);
+    }
+    for (const l of p.links.filter((l) => /^(click here|here|read more|learn more|more)$/i.test(l.text))) add('vague-link-text', 'Low', 'links', `"${l.text}" to ${l.href}`, 'Say where the link goes.', p);
     for (const v of p.axe?.violations ?? []) {
+      // These have their own, more specific rule above.
+      if (['document-title', 'html-has-lang', 'target-size', 'image-alt'].includes(v.id) && v.id !== 'image-alt') continue;
       let detail = `${v.help} (${v.count} element${v.count > 1 ? 's' : ''}, e.g. ${v.nodes[0]?.target})`;
       const d = v.nodes[0]?.data;
       if (v.id === 'color-contrast' && d?.fgColor && d?.bgColor) {
@@ -104,11 +115,23 @@ export function analyze(data, config = {}) {
     }
     if (p.keyboard?.trap) add('keyboard-trap', 'Critical', 'accessibility', `focus stays on ${p.keyboard.trap}`, 'Let Tab and Escape leave the element.', p);
     for (const label of p.keyboard?.noFocusStyle ?? []) add('no-focus-style', 'High', 'states', `${label} looks the same when focused`, 'Add a visible :focus-visible style.', p);
-    for (const label of p.noHoverChange ?? []) add('no-hover-style', 'Low', 'states', `button "${label}" does not change on hover`, 'Add a hover style.', p);
+    for (const label of p.hover?.flat ?? []) add('no-hover-style', 'Low', 'states', `button "${label}" does not change on hover`, 'Add a hover style.', p);
+    for (const m of p.html ?? []) add('html-invalid', 'Low', 'html', `${m.rule}: ${m.message}`, 'Fix the markup.', p);
+    const v = p.variants;
+    for (const c of v?.dark.contrast ?? []) add('dark-contrast', 'High', 'color', `${c.count} element(s) fail contrast in dark mode, e.g. ${c.nodes[0]?.target}`, 'Fix the dark theme colors.', { ...p, screenshot: v.dark.screenshot ?? p.screenshot });
+    if (v?.motion.length) add('motion-not-reduced', 'Medium', 'accessibility', `still animating with reduced motion: ${[...new Set(v.motion)].join(', ')}`, 'Stop looping animation under prefers-reduced-motion.', p);
+    if (v?.textZoomOverflow > 1) add('text-zoom-overflow', 'Medium', 'accessibility', 'page scrolls sideways at 200% text size', 'Use relative sizes and let content wrap.', p);
+    // Speed is judged once, on the width where the other one-off checks ran.
+    if (p.variants && p.vitals) {
+      if (p.vitals.lcp > 2500) add('lcp-slow', p.vitals.lcp > 4000 ? 'High' : 'Medium', 'performance', `LCP ${(p.vitals.lcp / 1000).toFixed(1)}s (one lab load)`, 'Load the largest element earlier.', p);
+      if (p.vitals.cls > 0.1) add('cls-high', p.vitals.cls > 0.25 ? 'High' : 'Medium', 'performance', `CLS ${p.vitals.cls.toFixed(2)} (one lab load)`, 'Reserve space for content that loads late.', p);
+      if (p.cookies.length) add('cookies-before-consent', 'Low', 'privacy', `${p.cookies.length} cookie(s) set before any choice: ${p.cookies.slice(0, 8).map((c) => c.name).join(', ')}`, 'Check each is strictly necessary, or set it after consent.', p);
+      if (p.thirdParty.length) add('third-party-before-consent', 'Low', 'privacy', `${p.thirdParty.length} third-party host(s) contacted before any choice: ${p.thirdParty.slice(0, 8).join(', ')}`, 'Load trackers only after consent.', p);
+    }
   }
 
   // Metadata does not change with width, so each URL is judged once.
-  const unique = [...new Map(data.pages.filter((p) => p.seo).map((p) => [p.url, p])).values()];
+  const unique = [...new Map(data.pages.filter((p) => p.seo).sort((a, b) => Number(!!a.variants) - Number(!!b.variants)).map((p) => [p.url, p])).values()];
   for (const p of unique) {
     const page = { url: p.url, screenshot: p.screenshot };
     const m = p.seo;
@@ -133,10 +156,17 @@ export function analyze(data, config = {}) {
     }
   }
   for (const s of data.sites ?? []) {
+    if (s.notFound && s.notFound.status === 200) add('soft-404', 'Medium', 'states', `${s.origin} answers 200 for a page that does not exist`, 'Return status 404.');
+    else if (s.notFound?.status === 404 && !s.notFound.hasLinks) add('bare-404', 'Low', 'states', `${s.origin} 404 page has no links`, 'Add a custom 404 page with navigation.');
     if (s.robots.status !== 200) add('no-robots-txt', 'Low', 'seo', `${s.origin}/robots.txt returns ${s.robots.status}`, 'Serve a robots.txt that names the sitemap.');
     else if (s.robots.blocksAll) add('robots-blocks-all', 'High', 'seo', `${s.origin}/robots.txt disallows everything`, 'Allow crawling if the site should be indexed.');
     if (s.sitemap.status !== 200 || !s.sitemap.valid) add('no-sitemap', 'Medium', 'seo', `${s.sitemap.url} returns ${s.sitemap.status}${s.sitemap.status === 200 ? ' but is not a sitemap' : ''}`, 'Serve a valid XML sitemap.');
   }
+
+  for (const h of data.headers ?? []) {
+    for (const t of h.failed ?? []) add('security-header', 'Medium', 'security', `${h.host} (grade ${h.grade}): ${t.name}: ${t.result}`, 'Set the header as MDN HTTP Observatory describes.');
+  }
+  for (const b of data.externalLinks?.broken ?? []) add('broken-external-link', 'Medium', 'links', `${b.status} ${b.url}`, 'Fix or remove the link.');
 
   for (const b of data.links.broken) add('broken-link', typeof b.status === 'number' && b.status >= 500 ? 'Critical' : 'High', 'links', `${b.status} ${b.url}`, 'Fix or remove the link.');
 
@@ -189,8 +219,30 @@ export function analyze(data, config = {}) {
 
   for (const [key, f] of findings) if (config.ignore?.includes(f.rule)) findings.delete(key);
 
-  const sorted = [...findings.values()].sort((a, b) => SEVERITY.indexOf(a.severity) - SEVERITY.indexOf(b.severity));
-  return { findings: sorted, inferred: { ...inferred, used: { primaryColor: !config.primaryColor, fonts: !config.fonts } }, failures: data.failures };
+  // Rules that repeat per element become one row per page, so the report stays readable.
+  const grouped = new Map();
+  for (const f of findings.values()) {
+    const key = GROUP.has(f.rule) ? `${f.rule}|${f.page}|${f.severity}` : Symbol();
+    const first = grouped.get(key);
+    if (!first) { grouped.set(key, { ...f, count: 1, examples: [f.evidence] }); continue; }
+    first.count++;
+    if (first.examples.length < 3) first.examples.push(f.evidence);
+    first.widths = [...new Set([...first.widths, ...f.widths])].sort((a, b) => a - b);
+  }
+  for (const f of grouped.values()) if (f.count > 1) f.evidence = `${f.count} places, e.g. ${f.examples.join('; ')}`;
+
+  const sorted = [...grouped.values()].sort((a, b) => SEVERITY.indexOf(a.severity) - SEVERITY.indexOf(b.severity));
+  const limits = [];
+  for (const p of data.pages) {
+    if (p.keyboard?.capped) limits.push(`${p.url}: keyboard pass stopped at ${p.keyboard.stops} Tab presses`);
+    if (p.hover && p.hover.tested < p.hover.total) limits.push(`${p.url}: hover tested on ${p.hover.tested} of ${p.hover.total} buttons`);
+    if (p.variants && !p.variants.dark.supported) limits.push(`${p.url}: no dark theme detected, dark contrast not tested`);
+  }
+  for (const h of data.headers ?? []) if (h.skipped) limits.push(`${h.host}: security headers not scanned (${h.skipped})`);
+  if (!data.headers) limits.push('security headers not scanned (use --headers)');
+  if (!data.externalLinks) limits.push('external links not checked (use --external-links)');
+  else if (data.externalLinks.unverified.length) limits.push(`${data.externalLinks.unverified.length} external link(s) blocked automated checks`);
+  return { limits, findings: sorted, inferred: { ...inferred, used: { primaryColor: !config.primaryColor, fonts: !config.fonts } }, failures: data.failures };
 }
 
 export function toMarkdown(result, data) {
@@ -203,6 +255,7 @@ export function toMarkdown(result, data) {
     result.inferred.used.fonts ? `Fonts were inferred from the site: ${result.inferred.fonts.join(', ')}.` : '',
     result.inferred.used.primaryColor ? `Primary color was inferred: ${result.inferred.primaryColor}.` : '', '',
     '| Severity | Area | Rule | Page | Widths | Evidence | Screenshot | Suggested fix |', '|---|---|---|---|---|---|---|---|', ...rows, '',
+    ...(result.limits.length ? ['## Limits of this run', '', ...result.limits.map((l) => `- ${l}`), ''] : []),
     ...(data.failures.length ? ['## Not captured', '', ...data.failures.map((f) => `- ${f.browser} ${f.width} ${f.url}: ${f.error}`), ''] : []),
   ].join('\n');
 }

@@ -1,6 +1,6 @@
 # States and feedback
 
-Script rules: `no-focus-style`, `no-hover-style`, `console-error`, `failed-request`, `broken-image`.
+Script rules: `no-focus-style`, `no-hover-style`, `bare-404`, `soft-404`, `motion-not-reduced`, `console-error`, `failed-request`, `broken-image`.
 
 - **STA-01** Every control has visible hover, focus, active and disabled states.
 - **STA-02** Actions respond within 100ms; long work shows a spinner or skeleton shaped like the result.
@@ -14,4 +14,6 @@ Script rules: `no-focus-style`, `no-hover-style`, `console-error`, `failed-reque
 - **STA-10** Dropdowns, menus and tooltips close on Escape and outside click, stay on screen, and tooltips show on focus too.
 - **STA-11** Optimistic updates roll back with a message when the request fails. **[test-site]**
 - **STA-12** `prefers-reduced-motion` stops non-essential animation.
+- **STA-14** Animate only `transform` and `opacity`, never `transition: all`; an animation can be interrupted.
+- **STA-15** Dark themes set `color-scheme: dark`, so scrollbars and native controls match.
 - **STA-13** Console warnings are reviewed and server version or stack details are not shown to users.

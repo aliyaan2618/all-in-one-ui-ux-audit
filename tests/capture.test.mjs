@@ -1,17 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { mkdtempSync, readFileSync, rmSync, existsSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, existsSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { capture, parseArgs } from '../skills/all-in-one-ui-ux-audit/scripts/capture.mjs';
+import { compareImages } from '../skills/all-in-one-ui-ux-audit/scripts/compare.mjs';
 import { analyze, contrast, family, passingColor, parseColor } from '../skills/all-in-one-ui-ux-audit/scripts/analyze.mjs';
 
 async function audit(site) {
   const root = new URL(`./fixtures/${site}/`, import.meta.url);
   const server = createServer((req, res) => {
     const file = new URL('.' + (req.url === '/' ? '/index.html' : req.url), root);
-    if (!existsSync(file)) return res.writeHead(404).end('not found');
+    if (!existsSync(file)) return res.writeHead(404, { 'content-type': 'text/html' }).end(site === 'clean-site' ? '<a href="/">Home</a>' : 'not found');
     res.writeHead(200, { 'content-type': 'text/html' }).end(readFileSync(file));
   });
   await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
@@ -33,7 +35,9 @@ test('finds every planted defect', async () => {
     'no-lang', 'duplicate-id', 'placeholder-text', 'broken-anchor', 'broken-link', 'heading-skip',
     'console-error', 'failed-request', 'axe-color-contrast', 'axe-image-alt', 'no-focus-style',
     'no-hover-style', 'too-many-fonts',
-    'noindex', 'no-meta-description', 'no-canonical', 'no-social-tags', 'invalid-json-ld', 'no-robots-txt', 'no-sitemap',
+    'noindex', 'no-meta-description', 'no-canonical', 'no-social-tags', 'invalid-json-ld', 'no-robots-txt', 'no-sitemap', 'bare-404',
+    'paste-blocked', 'field-without-label', 'wrong-input-type', 'no-autocomplete', 'vague-link-text',
+    'html-invalid', 'motion-not-reduced', 'dark-contrast', 'cookies-before-consent', 'text-zoom-overflow',
   ];
   assert.deepEqual(expected.filter((r) => !rules.has(r)), []);
 });
@@ -69,4 +73,30 @@ test('judges metadata across pages and site files', () => {
   const pages = [page('a', ['https://example.com/a', 'https://example.com/b']), page('b', ['https://example.com/a'])];
   const rules = new Set(analyze({ pages, sites, links: { broken: [] }, failures: [] }).findings.map((f) => f.rule));
   assert.deepEqual(['canonical-conflict', 'canonical-mismatch', 'duplicate-title', 'duplicate-description', 'robots-blocks-all', 'no-favicon'].filter((r) => !rules.has(r)), []);
+});
+
+test('pixel diff reports only real changes', () => {
+  const { PNG } = createRequire(new URL('../skills/all-in-one-ui-ux-audit/scripts/package.json', import.meta.url))('pngjs');
+  const dir = mkdtempSync(join(tmpdir(), 'diff-'));
+  const make = (name, value) => {
+    const image = new PNG({ width: 10, height: 10 });
+    image.data.fill(value);
+    writeFileSync(join(dir, name), PNG.sync.write(image));
+    return join(dir, name);
+  };
+  const white = make('a.png', 255), black = make('b.png', 0);
+  assert.equal(compareImages(white, white, join(dir, 'd.png')).percent, 0);
+  assert.equal(compareImages(white, black, join(dir, 'd.png')).percent, 100);
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test('groups repeated findings into one row', () => {
+  const target = (selector) => ({ selector, width: 30, height: 30 });
+  const data = { pages: [{ url: 'https://example.com/', width: 375, title: 'a', lang: 'en', viewportMeta: 'x', horizontalOverflow: 0,
+    elements: [], overflowing: [], clipped: [], vertical: [], targets: ['a', 'b', 'c', 'd'].map(target), images: [], links: [],
+    headings: [{ level: 1 }], duplicateIds: [], missingAnchors: [], placeholderText: [], consoleErrors: [], failedRequests: [] }],
+    links: { broken: [] }, failures: [] };
+  const rows = analyze(data).findings.filter((f) => f.rule === 'target-comfort');
+  assert.equal(rows.length, 1);
+  assert.match(rows[0].evidence, /^4 places/);
 });

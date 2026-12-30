@@ -2,7 +2,7 @@
 
 1. Baseline: run `capture.mjs` with `--out audit-baseline/` and keep it.
 2. After the change, capture again with the same URLs, widths and browsers.
-3. Run `analyze.mjs` on both and compare.
+3. Run `analyze.mjs` on both, then `node scripts/compare.mjs audit-baseline <new-dir>`. It prints the changed pixels per screenshot, new and fixed findings, and writes diff images.
 
 - **REG-01** Screenshots: compare at the same page and width; describe each visible difference.
 - **REG-02** Accessibility tree and headings: nothing added, removed or renamed by accident.

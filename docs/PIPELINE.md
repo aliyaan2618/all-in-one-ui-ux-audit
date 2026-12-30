@@ -16,13 +16,13 @@ flowchart TD
 
 Stress tests and anything that submits or changes data run only on localhost or a test site you name.
 
-## Measured by script (50 rules)
+## Measured by script (67 rules)
 
-`axe-<rule> (all axe-core WCAG 2.2 A and AA rules)`, `blank-without-rel`, `broken-anchor`, `broken-image`, `broken-link`, `button-variants`, `canonical-conflict`, `canonical-mismatch`, `clipped-text`, `console-error`, `console-warning`, `distorted-image`, `duplicate-description`, `duplicate-id`, `duplicate-title`, `failed-request`, `h1-count`, `heading-skip`, `invalid-json-ld`, `keyboard-trap`, `near-duplicate-colors`, `no-canonical`, `no-favicon`, `no-focus-style`, `no-hover-style`, `no-lang`, `no-meta-description`, `no-robots-txt`, `no-sitemap`, `no-social-tags`, `no-title`, `no-viewport-meta`, `noindex`, `off-brand-font`, `off-primary-button`, `off-scale-spacing`, `overflow-x`, `palette-size`, `placeholder-text`, `radius-variety`, `robots-blocks-all`, `shadow-variety`, `small-body-text`, `target-comfort`, `target-size`, `tiny-text`, `too-many-fonts`, `type-scale`, `vertical-text`, `zoom-blocked`
+`axe-<rule> (all axe-core WCAG 2.2 A and AA rules)`, `bare-404`, `blank-without-rel`, `broken-anchor`, `broken-external-link`, `broken-image`, `broken-link`, `button-variants`, `canonical-conflict`, `canonical-mismatch`, `clipped-text`, `cls-high`, `console-error`, `console-warning`, `cookies-before-consent`, `dark-contrast`, `distorted-image`, `duplicate-description`, `duplicate-id`, `duplicate-title`, `failed-request`, `field-without-label`, `h1-count`, `heading-skip`, `html-invalid`, `invalid-json-ld`, `keyboard-trap`, `lcp-slow`, `motion-not-reduced`, `near-duplicate-colors`, `no-autocomplete`, `no-canonical`, `no-favicon`, `no-focus-style`, `no-hover-style`, `no-lang`, `no-meta-description`, `no-robots-txt`, `no-sitemap`, `no-social-tags`, `no-title`, `no-viewport-meta`, `noindex`, `off-brand-font`, `off-primary-button`, `off-scale-spacing`, `overflow-x`, `palette-size`, `paste-blocked`, `placeholder-text`, `radius-variety`, `robots-blocks-all`, `security-header`, `shadow-variety`, `small-body-text`, `soft-404`, `target-comfort`, `target-size`, `text-zoom-overflow`, `third-party-before-consent`, `tiny-text`, `too-many-fonts`, `type-scale`, `vague-link-text`, `vertical-text`, `wrong-input-type`, `zoom-blocked`
 
-## Checked by the agent (187 checks)
+## Checked by the agent (194 checks)
 
-### Responsive (20)
+### Responsive (22)
 
 - **RSP-01** No sideways scroll at any width. Usual causes: fixed widths, 100vw, negative margins, large media.
 - **RSP-02** No overlap, mid-word truncation, or headings, prices and buttons hidden by ellipsis.
@@ -44,6 +44,8 @@ Stress tests and anything that submits or changes data run only on localhost or 
 - **RSP-18** Long strings: 50+ character words and German-length labels do not break layout.
 - **RSP-19** `dir="rtl"`: layout and directional icons mirror. CJK text has enough line height and a fallback font.
 - **RSP-20** Repeat in Firefox and WebKit: layout, fonts, native date and color inputs, scroll snap and animations behave the same. Real devices are not covered; say so.
+- **RSP-21** Full-bleed layouts respect notch safe areas (`env(safe-area-inset-*)`); modals use `overscroll-behavior: contain`.
+- **RSP-22** Lists over about 50 items are virtualized or paged; images have width and height.
 
 ### Color (9)
 
@@ -60,7 +62,7 @@ Stress tests and anything that submits or changes data run only on localhost or 
 ### Typography (10)
 
 - **TYP-01** One or two families, plus monospace for code. No stray family on any page or component (forms and buttons often fall back to the system font).
-- **TYP-02** The intended web font actually loads. Check the network and the rendered glyphs, not only the CSS.
+- **TYP-02** The intended web font actually loads. Check the network and the rendered glyphs: the script reads the declared family, so a silent fallback is only visible on screen.
 - **TYP-03** Font loading uses `font-display: swap` or `optional`, with no large layout jump.
 - **TYP-04** Sizes follow one scale; h1 > h2 > h3 > body is visible.
 - **TYP-05** The same heading level looks the same on every page.
@@ -111,7 +113,7 @@ Stress tests and anything that submits or changes data run only on localhost or 
 - **POL-11** Important content does not sit in ad-shaped zones.
 - **POL-12** Give the critique as problem and effect first, then a fix. Note what works.
 
-### States and feedback (13)
+### States and feedback (15)
 
 - **STA-01** Every control has visible hover, focus, active and disabled states.
 - **STA-02** Actions respond within 100ms; long work shows a spinner or skeleton shaped like the result.
@@ -126,8 +128,10 @@ Stress tests and anything that submits or changes data run only on localhost or 
 - **STA-11** Optimistic updates roll back with a message when the request fails. **[test-site]**
 - **STA-12** `prefers-reduced-motion` stops non-essential animation.
 - **STA-13** Console warnings are reviewed and server version or stack details are not shown to users.
+- **STA-14** Animate only `transform` and `opacity`, never `transition: all`; an animation can be interrupted.
+- **STA-15** Dark themes set `color-scheme: dark`, so scrollbars and native controls match.
 
-### User flows (15)
+### User flows (17)
 
 - **FLW-01** The main task takes few clicks and no dead ends or repeated data entry.
 - **FLW-02** Navigation shows where you are; labels use the user's words; breadcrumbs work.
@@ -144,6 +148,8 @@ Stress tests and anything that submits or changes data run only on localhost or 
 - **FLW-13** Nielsen's heuristics: status visibility, real-world language, user control, consistency, error prevention, recognition over recall, shortcuts, minimal design, error recovery, help.
 - **FLW-14** Consent: cookie banner allows refusal as easily as acceptance; no preselected extras, hidden costs or guilt wording.
 - **FLW-15** Help and contact are reachable within two clicks.
+- **FLW-16** Filters, tabs, pagination and open panels are kept in the URL, so they can be shared and survive reload.
+- **FLW-17** Unsaved changes warn before the user leaves.
 
 ### Scenarios (9)
 
@@ -188,7 +194,7 @@ Stress tests and anything that submits or changes data run only on localhost or 
 - **FRM-13** Reset clears only when the user asks for it.
 - **FRM-14** Public forms have spam protection that is usable without solving puzzles.
 
-### Content (12)
+### Content (13)
 
 - **CNT-01** Buttons start with a verb and name the action; no bare "Submit" or "OK". Primary labels are about four words or fewer.
 - **CNT-02** Errors say what happened, why and what to do, with no codes or jargon.
@@ -202,6 +208,7 @@ Stress tests and anything that submits or changes data run only on localhost or 
 - **CNT-10** No double negatives, bare URLs as link text, typos, or placeholder images.
 - **CNT-11** Legal text is at least 12px and reachable.
 - **CNT-12** Translation risk: room for longer text; no idioms or text baked into images.
+- **CNT-13** Use `…` and curly quotes; put a non-breaking space between a number and its unit.
 
 ### Links (9)
 

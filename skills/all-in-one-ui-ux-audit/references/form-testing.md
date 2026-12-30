@@ -1,6 +1,6 @@
 # Forms
 
-Inspect markup on any site. Submitting is **[test-site]**.
+Script rules: `paste-blocked`, `field-without-label`, `wrong-input-type`, `no-autocomplete`. Inspect markup on any site. Submitting is **[test-site]**.
 
 - **FRM-01** Every field has a visible label; the placeholder is not the label.
 - **FRM-02** Required fields and formats are explained before typing.

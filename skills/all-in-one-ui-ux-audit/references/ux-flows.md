@@ -16,4 +16,6 @@ Walk the three to five tasks the site exists for. For each step note: do I know 
 - **FLW-12** A wrong turn can be recovered in three clicks without losing work.
 - **FLW-13** Nielsen's heuristics: status visibility, real-world language, user control, consistency, error prevention, recognition over recall, shortcuts, minimal design, error recovery, help.
 - **FLW-14** Consent: cookie banner allows refusal as easily as acceptance; no preselected extras, hidden costs or guilt wording.
+- **FLW-16** Filters, tabs, pagination and open panels are kept in the URL, so they can be shared and survive reload.
+- **FLW-17** Unsaved changes warn before the user leaves.
 - **FLW-15** Help and contact are reachable within two clicks.

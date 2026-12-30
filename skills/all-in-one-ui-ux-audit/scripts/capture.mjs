@@ -1,10 +1,14 @@
 #!/usr/bin/env node
 // Visit pages at several widths and record screenshots, computed styles and DOM checks.
-// Read-only: it navigates, hovers and presses Tab. It never clicks, types or submits.
+// Read-only: it navigates, resizes, hovers and presses Tab. It never clicks, types or submits.
+import { execFile } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { promisify } from 'node:util';
+
+const run = promisify(execFile);
 
 const require = createRequire(import.meta.url);
 export const WIDTHS = [320, 375, 768, 1024, 1280, 1440, 1920, 2560];
@@ -24,6 +28,9 @@ export function parseArgs(argv) {
     else if (a === '--browsers') opts.browsers = next().split(',');
     else if (a === '--color-scheme') opts.colorScheme = next();
     else if (a === '--max-links') opts.maxLinks = Number(next());
+    else if (a === '--storage-state') opts.storageState = next();
+    else if (a === '--external-links') opts.externalLinks = true;
+    else if (a === '--headers') opts.headers = true;
     else if (a.startsWith('--')) throw new Error(`unknown option ${a}`);
     else opts.urls.push(a);
   }
@@ -48,7 +55,9 @@ function inspect() {
     const parent = el.parentElement;
     const index = parent ? [...parent.children].indexOf(el) + 1 : 1;
     const own = el.tagName.toLowerCase() + (cls ? `.${cls}` : `:nth-child(${index})`);
-    return parent && parent !== document.body ? `${parent.tagName.toLowerCase()} > ${own}` : own;
+    const path = parent && parent !== document.body ? `${parent.tagName.toLowerCase()} > ${own}` : own;
+    const label = (el.getAttribute('aria-label') || el.textContent || el.getAttribute('placeholder') || '').trim().replace(/\s+/g, ' ').slice(0, 30);
+    return label ? `${path} "${label}"` : path;
   };
   const visible = (el, s, r) =>
     s.display !== 'none' && s.visibility !== 'hidden' && Number(s.opacity) > 0 && r.width > 0 && r.height > 0;
@@ -113,6 +122,14 @@ function inspect() {
     selector: sel(a), href: a.href, raw: a.getAttribute('href'), target: a.target, rel: a.rel,
     text: (a.textContent || a.getAttribute('aria-label') || '').trim().slice(0, 60),
   }));
+  const fields = [...document.querySelectorAll('input, select, textarea')]
+    .filter((f) => !['hidden', 'submit', 'button', 'reset', 'image', 'checkbox', 'radio'].includes(f.type))
+    .map((f) => ({
+      selector: sel(f), type: f.type, hint: `${f.name} ${f.id} ${f.placeholder} ${f.getAttribute('aria-label') ?? ''}`.toLowerCase(),
+      labelled: !!(f.labels?.length || f.getAttribute('aria-label') || f.getAttribute('aria-labelledby') || f.title),
+      autocomplete: f.getAttribute('autocomplete') ?? '',
+      pasteBlocked: /return\s+false|preventDefault/.test(f.getAttribute('onpaste') ?? ''),
+    }));
   const body = document.body.innerText;
   const meta = (name) => document.querySelector(`meta[name="${name}" i], meta[property="${name}" i]`)?.content?.trim() ?? '';
   const jsonLdErrors = [];
@@ -130,6 +147,7 @@ function inspect() {
     jsonLdErrors,
   };
   return {
+    fields,
     seo,
     title: document.title,
     lang: document.documentElement.lang,
@@ -148,9 +166,10 @@ const focusStyle = (el) => {
   return [s.outlineStyle, s.outlineWidth, s.outlineColor, s.boxShadow, s.borderColor, s.backgroundColor, s.color, s.textDecorationLine].join('|');
 };
 
-async function keyboardPass(page, max = 60) {
+async function keyboardPass(page, max = 150) {
   const noFocusStyle = [];
-  let previous, repeats = 0, trap = null, stops = 0;
+  let previous, repeats = 0, trap = null, stops = 0, wrapped = false;
+  const seen = new Set();
   for (let i = 0; i < max; i++) {
     await page.keyboard.press('Tab');
     const info = await page.evaluate((fn) => {
@@ -167,18 +186,20 @@ async function keyboardPass(page, max = 60) {
     }, focusStyle.toString()).catch(() => null);
     if (!info) continue;
     stops++;
+    if (seen.has(info.id) && info.id !== previous) { wrapped = true; break; }
+    seen.add(info.id);
     repeats = info.id === previous ? repeats + 1 : 0;
     previous = info.id;
     if (repeats >= 3) { trap = info.label; break; }
     if (!info.changed && !noFocusStyle.includes(info.label)) noFocusStyle.push(info.label);
   }
-  return { stops, trap, noFocusStyle: noFocusStyle.slice(0, 20) };
+  return { stops, trap, capped: !wrapped && !trap && stops >= max, noFocusStyle: noFocusStyle.slice(0, 20) };
 }
 
 async function noHoverChange(page) {
   const flat = [];
   const buttons = await page.locator('button:visible:enabled, [role=button]:visible').all();
-  for (const button of buttons.slice(0, 15)) {
+  for (const button of buttons.slice(0, 40)) {
     try {
       await page.mouse.move(0, 0);
       const before = await button.evaluate(focusStyle);
@@ -187,7 +208,107 @@ async function noHoverChange(page) {
       if ((await button.evaluate(focusStyle)) === before) flat.push((await button.innerText()).trim().slice(0, 40) || 'icon button');
     } catch { /* covered or moving: not measurable, so not reported */ }
   }
-  return flat;
+  return { flat, total: buttons.length, tested: Math.min(buttons.length, 40) };
+}
+
+// Lab values from one load, not field data.
+const vitalsScript = () => {
+  window.__vitals = { lcp: 0, cls: 0 };
+  try {
+    new PerformanceObserver((list) => { for (const e of list.getEntries()) window.__vitals.lcp = e.startTime; })
+      .observe({ type: 'largest-contentful-paint', buffered: true });
+    new PerformanceObserver((list) => { for (const e of list.getEntries()) if (!e.hadRecentInput) window.__vitals.cls += e.value; })
+      .observe({ type: 'layout-shift', buffered: true });
+  } catch { window.__vitals = null; }
+};
+
+// Runs last on a page: it changes emulation and styles.
+async function variants(page, shot) {
+  const background = () => page.evaluate(() => `${getComputedStyle(document.body).backgroundColor}|${getComputedStyle(document.documentElement).backgroundColor}|${getComputedStyle(document.body).color}`);
+  await page.emulateMedia({ colorScheme: 'light' });
+  const light = await background();
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.waitForTimeout(300);
+  const dark = { supported: (await background()) !== light };
+  if (dark.supported) {
+    dark.contrast = (await runAxe(page)).violations.filter((v) => v.id === 'color-contrast');
+    dark.screenshot = await shot('dark');
+  }
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+  await page.waitForTimeout(300);
+  const motion = await page.evaluate(() => document.getAnimations()
+    .filter((a) => a.playState === 'running' && a.effect?.getTiming().iterations === Infinity)
+    .filter((a) => { const r = a.effect.target?.getBoundingClientRect(); return r && r.width > 1 && r.height > 1; })
+    .map((a) => a.animationName ?? a.effect.target?.tagName.toLowerCase() ?? 'animation').slice(0, 10));
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  // Only overflow that the larger text adds counts; existing overflow is reported elsewhere.
+  const textZoomOverflow = await page.evaluate(() => {
+    const root = document.documentElement;
+    const before = Math.max(0, root.scrollWidth - root.clientWidth);
+    root.style.fontSize = '200%';
+    return Math.max(0, root.scrollWidth - root.clientWidth) - before;
+  });
+  return { dark, motion, textZoomOverflow };
+}
+
+async function validateHtml(html) {
+  const { HtmlValidate } = await import('html-validate');
+  const validator = new HtmlValidate({
+    root: true,
+    rules: {
+      'element-permitted-content': 'error', 'element-permitted-parent': 'error', 'element-required-content': 'error',
+      'element-required-attributes': 'error', 'element-required-ancestor': 'error', 'close-order': 'error',
+      'no-dup-attr': 'error', 'no-dup-class': 'error', 'void-content': 'error', 'deprecated': 'error', 'multiple-labeled-controls': 'error',
+    },
+  });
+  const report = await validator.validateString(html);
+  return report.results.flatMap((r) => r.messages).map((m) => ({ rule: m.ruleId, message: m.message }));
+}
+
+// MDN HTTP Observatory, run locally. Public hosts only; needs Node 24+.
+async function scanHeaders(urls) {
+  const results = [];
+  for (const host of new Set(urls.map((u) => new URL(u).hostname))) {
+    if (/^(localhost|127\.|\[?::1|10\.|192\.168\.)|\.(test|local|localhost)$/.test(host)) {
+      results.push({ host, skipped: 'local host' });
+      continue;
+    }
+    try {
+      const { stdout } = await run('npx', ['--yes', '--package', '@mdn/mdn-http-observatory@1', 'mdn-http-observatory-scan', host], { timeout: 180000, maxBuffer: 4e6 });
+      const { scan, tests } = JSON.parse(stdout.slice(stdout.indexOf('{')));
+      results.push({ host, grade: scan.grade, score: scan.score, failed: Object.entries(tests).filter(([, t]) => !t.pass).map(([name, t]) => ({ name, result: t.result })) });
+    } catch (e) {
+      results.push({ host, skipped: e.message.split('\n')[0].slice(0, 200) });
+    }
+  }
+  return results;
+}
+
+async function checkExternalLinks(context, pages, max) {
+  const origins = new Set(pages.map((p) => new URL(p.url).origin));
+  const urls = [...new Set(pages.flatMap((p) => p.links ?? []).map((l) => l.href))]
+    .filter((u) => /^https?:/.test(u) && !origins.has(new URL(u).origin) && !UNSAFE_LINK.test(u)).slice(0, max);
+  if (!urls.length) return { checked: 0, tool: 'none', broken: [], unverified: [] };
+  // lychee is faster and also checks #fragments; use it when it is installed.
+  const lychee = await run('lychee', ['--format', 'json', '--include-fragments', '--no-progress', ...urls], { maxBuffer: 8e6 })
+    .then((r) => r.stdout, (e) => (e.code === 'ENOENT' ? null : e.stdout || null));
+  const results = [];
+  if (lychee) {
+    const json = JSON.parse(lychee);
+    for (const entry of Object.values(json.error_map ?? json.fail_map ?? {}).flat()) results.push({ url: entry.url, status: entry.status?.code ?? entry.status?.text ?? 'error' });
+  } else {
+    for (const url of urls) {
+      try {
+        const res = await context.request.get(url, { timeout: 15000 });
+        if (res.status() >= 400) results.push({ url, status: res.status() });
+      } catch (e) {
+        results.push({ url, status: e.message.split('\n')[0].slice(0, 120) });
+      }
+    }
+  }
+  // 401, 403, 429 and 999 are usually bot blocking, not a broken link.
+  const blocked = (r) => [401, 403, 429, 999].includes(r.status);
+  return { checked: urls.length, tool: lychee ? 'lychee' : 'fetch', broken: results.filter((r) => !blocked(r)), unverified: results.filter(blocked) };
 }
 
 async function runAxe(page) {
@@ -229,7 +350,10 @@ async function checkSiteFiles(context, urls) {
     const declared = robots.body.match(/^sitemap:\s*(\S+)/im)?.[1];
     const sitemap = await get(declared ?? `${origin}/sitemap.xml`);
     const favicon = await get(`${origin}/favicon.ico`);
+    const missing = await get(`${origin}/audit-missing-page-check`);
+    const page404 = await context.request.get(`${origin}/audit-missing-page-check`, { timeout: 15000 }).then((r) => r.text(), () => '');
     sites.push({
+      notFound: { status: missing.status, hasLinks: /<a\s[^>]*href/i.test(page404) },
       origin,
       robots: { status: robots.status, blocksAll: /user-agent:\s*\*\s*[\r\n]+(?:allow:.*[\r\n]+)*disallow:\s*\/\s*$/im.test(robots.body) },
       sitemap: { url: declared ?? `${origin}/sitemap.xml`, status: sitemap.status, valid: /<(urlset|sitemapindex)[\s>]/.test(sitemap.body) },
@@ -244,33 +368,61 @@ export async function capture(opts) {
   mkdirSync(join(opts.out, 'screenshots'), { recursive: true });
   const pages = [], failures = [];
   let links = { checked: 0, skipped: 0, broken: [] };
-  let sites = [];
+  let sites = [], externalLinks = null;
 
   for (const name of opts.browsers) {
     if (!playwright[name]) throw new Error(`unknown browser ${name}`);
-    const browser = await playwright[name].launch();
-    const context = await browser.newContext({ colorScheme: opts.colorScheme });
+    let browser;
+    try {
+      browser = await playwright[name].launch();
+    } catch (e) {
+      const error = `${name} could not start; try "npx playwright install --with-deps ${name}"`;
+      failures.push({ url: '*', width: '*', browser: name, error });
+      console.error(`fail ${error}`);
+      continue;
+    }
+    // A fresh context per page, so cookies from one page never count against the next.
+    const newContext = async (width) => {
+      const context = await browser.newContext({
+        colorScheme: opts.colorScheme, storageState: opts.storageState, viewport: { width, height: 900 },
+        // Firefox cannot emulate a mobile viewport.
+        ...(width < 768 && name !== 'firefox' ? { isMobile: true, hasTouch: true } : {}),
+      });
+      await context.addInitScript(vitalsScript);
+      return context;
+    };
     for (const [index, url] of opts.urls.entries()) {
       for (const width of opts.widths) {
+        const context = await newContext(width);
         const page = await context.newPage();
-        const consoleErrors = [], failedRequests = [];
+        const consoleErrors = [], failedRequests = [], thirdParty = new Set();
+        const host = new URL(url).hostname.replace(/^www\./, '');
+        page.on('request', (r) => { const h = new URL(r.url()).hostname; if (h && h !== host && !h.endsWith(`.${host}`)) thirdParty.add(h); });
         page.on('console', (m) => ['error', 'warning'].includes(m.type()) && consoleErrors.push({ type: m.type(), text: m.text().slice(0, 300) }));
         page.on('pageerror', (e) => consoleErrors.push({ type: 'error', text: e.message.slice(0, 300) }));
         page.on('response', (r) => r.status() >= 400 && failedRequests.push({ url: r.url(), status: r.status() }));
         try {
-          await page.setViewportSize({ width, height: 900 });
           const response = await page.goto(url, { waitUntil: 'load', timeout: 45000 });
           await page.evaluate(() => document.fonts.ready.then(() => true));
           await page.waitForTimeout(500);
           const data = await page.evaluate(inspect);
+          // Nothing has been clicked, so these exist before any consent choice.
+          const cookies = (await context.cookies()).map((c) => ({ name: c.name, domain: c.domain }));
+          const vitals = await page.evaluate(() => window.__vitals);
           const screenshot = join('screenshots', `${name}-p${index + 1}-${width}.png`);
           await page.screenshot({ path: join(opts.out, screenshot), fullPage: true, animations: 'disabled' });
-          const record = { url, width, browser: name, status: response?.status() ?? null, robotsHeader: response?.headers()['x-robots-tag'] ?? '', screenshot, consoleErrors, failedRequests, ...data };
+          const record = { url, width, browser: name, status: response?.status() ?? null, robotsHeader: response?.headers()['x-robots-tag'] ?? '', screenshot, consoleErrors, failedRequests, thirdParty: [...thirdParty], cookies, vitals, ...data };
           // One width is enough for checks that do not depend on layout.
           if (width === (opts.widths.find((w) => w >= 1280) ?? opts.widths.at(-1))) {
             record.axe = await runAxe(page);
-            record.noHoverChange = await noHoverChange(page);
+            record.hover = await noHoverChange(page);
             record.keyboard = await keyboardPass(page);
+            record.html = await validateHtml(await page.content());
+            record.variants = await variants(page, async (kind) => {
+              const file = screenshot.replace(/\.png$/, `-${kind}.png`);
+              await page.screenshot({ path: join(opts.out, file), fullPage: true, animations: 'disabled' });
+              return file;
+            });
           }
           pages.push(record);
           console.error(`ok ${name} ${width} ${url}`);
@@ -278,17 +430,21 @@ export async function capture(opts) {
           failures.push({ url, width, browser: name, error: e.message.split('\n')[0] });
           console.error(`fail ${name} ${width} ${url}: ${e.message.split('\n')[0]}`);
         } finally {
-          await page.close();
+          await context.close();
         }
       }
     }
-    if (name === opts.browsers[0]) {
+    if (!sites.length) {
+      const context = await newContext(1280);
       links = await checkLinks(context, pages, opts.maxLinks);
       sites = await checkSiteFiles(context, opts.urls);
+      if (opts.externalLinks) externalLinks = await checkExternalLinks(context, pages, opts.maxLinks);
+      await context.close();
     }
     await browser.close();
   }
-  const result = { capturedAt: new Date().toISOString(), urls: opts.urls, widths: opts.widths, pages, links, sites, failures };
+  const headers = opts.headers ? await scanHeaders(opts.urls) : null;
+  const result = { capturedAt: new Date().toISOString(), urls: opts.urls, widths: opts.widths, pages, links, externalLinks, sites, headers, failures };
   writeFileSync(join(opts.out, 'styles.json'), JSON.stringify(result));
   return result;
 }
@@ -298,7 +454,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   try {
     opts = parseArgs(process.argv.slice(2));
   } catch (e) {
-    console.error(`${e.message}\nusage: capture.mjs <url...> [--config f] [--out dir] [--widths 320,1440] [--browsers chromium,firefox,webkit] [--color-scheme dark] [--max-links n]`);
+    console.error(`${e.message}\nusage: capture.mjs <url...> [--config f] [--out dir] [--widths 320,1440] [--browsers chromium,firefox,webkit] [--color-scheme dark] [--max-links n] [--storage-state f] [--external-links] [--headers]`);
     process.exit(2);
   }
   const result = await capture(opts);

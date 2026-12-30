@@ -15,4 +15,5 @@ SEO and metadata are measured too: `noindex`, `no-meta-description`, `duplicate-
 - **CNT-09** Help text is short and next to its field. Tone suits success, error and warning.
 - **CNT-10** No double negatives, bare URLs as link text, typos, or placeholder images.
 - **CNT-11** Legal text is at least 12px and reachable.
+- **CNT-13** Use `…` and curly quotes; put a non-breaking space between a number and its unit.
 - **CNT-12** Translation risk: room for longer text; no idioms or text baked into images.

@@ -2,7 +2,8 @@
 <html >
 <head><meta charset="utf-8"><link rel="icon" href="data:,"><style>body{margin:0;font-family:Arial} .wide{width:900px} .tiny{font-size:9px} .low{color:#aaa;background:#fff} button{outline:none;border:0;background:#c00;color:#fff;padding:0;width:18px;height:18px;overflow:hidden} .clip{width:60px;overflow:hidden;white-space:nowrap} .a{font-family:Georgia} .b{font-family:"Courier New"} .c{font-family:Verdana} .d{font-family:Tahoma}</style><meta name="robots" content="noindex"><script type="application/ld+json">{bad</script></head>
 <body>
-<div class="wide">wide block</div>
+<div class="wide" style="width:1500px">wide block</div>
+<input type="text" placeholder="Email" onpaste="return false"> <a href="#dup">click here</a>
 <p class="tiny">tiny text</p>
 <p class="low">low contrast text</p>
 <h1>Title</h1><h4>Skipped level</h4>
@@ -14,5 +15,10 @@
 <p class="d">tahoma</p>
 <button>x</button><button>y</button>
 <div id="dup"></div><div id="dup"></div>
-<script>console.error("boom")</script>
+<script>console.error("boom")</script><script src="missing.js"></script>
+<div style="height:20px;width:20px;animation:spin 1s linear infinite"></div>
+<style>@keyframes spin{to{transform:rotate(1turn)}} @media (prefers-color-scheme: dark){body{background:#111}}</style>
+<div style="width:50rem">grows with text size</div>
+<ul><div>not a list item</div></ul>
+<script>document.cookie="tracker=1"</script>
 </body></html>

@@ -2,3 +2,4 @@ node_modules/
 audit-report/
 audit.config.json
 *.log
+auth-state.json

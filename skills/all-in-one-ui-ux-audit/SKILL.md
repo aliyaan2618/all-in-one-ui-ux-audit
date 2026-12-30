@@ -23,15 +23,19 @@ Measure first, judge second, and report only what you can show evidence for.
 
 1. **Scope.** Get the URL. Ask only if missing. A request for one area ("only fonts") runs that area's row below.
 2. **Pages.** Read the sitemap and follow the navigation. List the routes before auditing. Pick one page per template and say which routes were not covered. For local projects, find the running dev server (ports 3000, 5173, 8000, 8080, 4200, 4321, 1313).
-3. **Capture.** From this skill's `scripts/` folder, once: `npm install && npx playwright install chromium`. Then:
+3. **Capture.** Run these from the folder that holds this `SKILL.md`. Once: `(cd scripts && npm install && npx playwright install chromium)`. Then:
    ```bash
    node scripts/capture.mjs <url...> --out <report-dir>
    node scripts/analyze.mjs <report-dir>
    ```
-   Options: `--config audit.config.json`, `--widths 320,375,1440`, `--browsers chromium,firefox,webkit`, `--color-scheme dark`. Install the extra engines before using them. Run captures one after another.
+   Options: `--config audit.config.json`, `--widths 320,375,1440`, `--browsers chromium,firefox,webkit`, `--color-scheme dark`. Install the extra engines before using them (`npx playwright install --with-deps webkit` needs the user's admin password on Linux). Run captures one after another.
+   - `--external-links`: check links to other sites (uses `lychee` if installed).
+   - `--headers`: grade security headers with MDN HTTP Observatory. Public hosts only, needs Node 24.
+   - `--storage-state auth-state.json`: audit signed-in pages. The user runs `node scripts/login.mjs <login-url>` and signs in themselves; never type their password. Delete the file afterwards.
+   - Before and after a change: `node scripts/compare.mjs <baseline-dir> <new-dir>`.
    **If the script cannot run** (no Node, browser download blocked, or the site unreachable, as can happen in the Claude app): use the browser tools available, at 375, 768 and 1440px, and read computed styles with page JavaScript. With no browser either, audit the screenshots or code the user gives. Say in the report which route you used and mark unmeasured checks "not tested".
-4. **Read** `findings.md`, then open the screenshots. Confirm each finding on screen and drop false positives, saying why.
-5. **Judge** what numbers cannot: load only the reference files you need from the table.
+4. **Read** `findings.md` and its limits list, then open the screenshots that High and Critical rows cite, plus one narrow and one wide per page. Confirm each finding on screen and drop false positives, saying why.
+5. **Judge** what numbers cannot: load only the reference files you need from the table. The script never clicks or types. On a test site, a full audit includes `form-testing.md` and `stress-testing.md`: press every button and submit every form.
 6. **Web quality.** Run the `web-quality-audit` skill for performance, accessibility, SEO and best practices. If it is not installed, say so in the report and tell the user: `npx skills add addyosmani/web-quality-skills`.
 7. **Report** once, merged and de-duplicated.
 
@@ -71,8 +75,8 @@ Without `primaryColor` and `fonts` the script infers them, and the report must s
 
 Write `<report-dir>/report.md`:
 
-1. Verdict: **Fail** (any Critical or High, or a red gate), **Conditional** (only Medium or Low), **Pass**, or **Incomplete** (a needed step did not run).
-2. Gates: console errors, 5xx responses, layout collapse, axe critical and serious, Core Web Vitals. Mark each green, red or not measured.
+1. Verdict, first match wins: **Fail** (any Critical or High, or a red gate), **Incomplete** (a needed step did not run), **Conditional** (only Medium or Low), **Pass**.
+2. Gates: console errors, 5xx responses, layout collapse (`overflow-x`, `clipped-text` or `vertical-text`), axe critical and serious, Core Web Vitals (lab LCP and CLS; INP is not measured). Mark each green, red or not measured.
 3. Top issues, at most five. Do not pad.
 4. All findings: severity, area, page, width, evidence, screenshot, suggested fix. A shared cause is one row with the number of places.
 5. What was not tested: real devices, screen readers not run, logged-in pages, analytics, user testing.

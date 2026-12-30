@@ -54,6 +54,17 @@ node capture.mjs https://example.com --out /tmp/report
 node analyze.mjs /tmp/report
 ```
 
+## Options
+
+| Flag or script | Does |
+|---|---|
+| `--external-links` | checks links to other sites |
+| `--headers` | grades security headers (public sites, Node 24) |
+| `--storage-state` with `login.mjs` | audits signed-in pages; you type the password |
+| `compare.mjs <before> <after>` | pixel diff and new or fixed findings |
+
+Needs Node 22.22 or later.
+
 ## What it will not do
 
 - No form submits, logins or deletes on live sites. Those checks need localhost or a test site you name.
