@@ -14,6 +14,17 @@ const require = createRequire(import.meta.url);
 export const WIDTHS = [320, 375, 768, 1024, 1280, 1440, 1920, 2560];
 const UNSAFE_LINK = /log-?out|sign-?out|delete|remove|unsubscribe|cancel/i;
 
+const duration = (seconds) => (seconds < 90 ? `${Math.max(1, Math.round(seconds))}s` : `${Math.round(seconds / 60)} min`);
+
+// A range from a fast local site to a slow live one. The agent's review time comes on top.
+export function estimate(opts) {
+  const shots = opts.urls.length * opts.widths.length * opts.browsers.length;
+  let low = shots * 3 + 5, high = shots * 10 + 60;
+  if (opts.externalLinks) { low += 10; high += 120; }
+  if (opts.headers) { low += 20; high += 90; }
+  return `${opts.urls.length} page(s) x ${opts.widths.length} width(s) x ${opts.browsers.length} browser(s): about ${duration(low)} to ${duration(high)}`;
+}
+
 export function parseArgs(argv) {
   const opts = { urls: [], browsers: ['chromium'], maxLinks: 200 };
   for (let i = 0; i < argv.length; i++) {
@@ -31,6 +42,7 @@ export function parseArgs(argv) {
     else if (a === '--storage-state') opts.storageState = next();
     else if (a === '--external-links') opts.externalLinks = true;
     else if (a === '--headers') opts.headers = true;
+    else if (a === '--estimate') opts.estimate = true;
     else if (a.startsWith('--')) throw new Error(`unknown option ${a}`);
     else opts.urls.push(a);
   }
@@ -367,6 +379,10 @@ export async function capture(opts) {
   const playwright = await import('playwright');
   mkdirSync(join(opts.out, 'screenshots'), { recursive: true });
   const pages = [], failures = [];
+  console.error(`estimate: ${estimate(opts)}`);
+  const started = Date.now(), total = opts.urls.length * opts.widths.length * opts.browsers.length;
+  let done = 0;
+  const left = () => (++done < total ? ` (${done}/${total}, about ${duration(((Date.now() - started) / done / 1000) * (total - done))} left)` : ` (${done}/${total})`);
   let links = { checked: 0, skipped: 0, broken: [] };
   let sites = [], externalLinks = null;
 
@@ -425,10 +441,10 @@ export async function capture(opts) {
             });
           }
           pages.push(record);
-          console.error(`ok ${name} ${width} ${url}`);
+          console.error(`ok ${name} ${width} ${url}${left()}`);
         } catch (e) {
           failures.push({ url, width, browser: name, error: e.message.split('\n')[0] });
-          console.error(`fail ${name} ${width} ${url}: ${e.message.split('\n')[0]}`);
+          console.error(`fail ${name} ${width} ${url}: ${e.message.split('\n')[0]}${left()}`);
         } finally {
           await context.close();
         }
@@ -454,8 +470,12 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   try {
     opts = parseArgs(process.argv.slice(2));
   } catch (e) {
-    console.error(`${e.message}\nusage: capture.mjs <url...> [--config f] [--out dir] [--widths 320,1440] [--browsers chromium,firefox,webkit] [--color-scheme dark] [--max-links n] [--storage-state f] [--external-links] [--headers]`);
+    console.error(`${e.message}\nusage: capture.mjs <url...> [--config f] [--out dir] [--widths 320,1440] [--browsers chromium,firefox,webkit] [--color-scheme dark] [--max-links n] [--storage-state f] [--external-links] [--headers] [--estimate]`);
     process.exit(2);
+  }
+  if (opts.estimate) {
+    console.log(estimate(opts));
+    process.exit(0);
   }
   const result = await capture(opts);
   console.log(opts.out);

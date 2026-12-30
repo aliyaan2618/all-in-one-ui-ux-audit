@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, existsSync, writeFileSync } from 'no
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { capture, parseArgs } from '../skills/all-in-one-ui-ux-audit/scripts/capture.mjs';
+import { capture, estimate, parseArgs } from '../skills/all-in-one-ui-ux-audit/scripts/capture.mjs';
 import { compareImages } from '../skills/all-in-one-ui-ux-audit/scripts/compare.mjs';
 import { analyze, contrast, family, passingColor, parseColor } from '../skills/all-in-one-ui-ux-audit/scripts/analyze.mjs';
 
@@ -99,4 +99,8 @@ test('groups repeated findings into one row', () => {
   const rows = analyze(data).findings.filter((f) => f.rule === 'target-comfort');
   assert.equal(rows.length, 1);
   assert.match(rows[0].evidence, /^4 places/);
+});
+
+test('estimates run time from pages, widths and browsers', () => {
+  assert.equal(estimate(parseArgs(['http://a', 'http://b'])), '2 page(s) x 8 width(s) x 1 browser(s): about 53s to 4 min');
 });

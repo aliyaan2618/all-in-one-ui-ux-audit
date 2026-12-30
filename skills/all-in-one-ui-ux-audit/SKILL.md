@@ -24,6 +24,7 @@ Measure first, judge second, and report only what you can show evidence for.
 1. **Scope.** Get the URL. Ask only if missing. A request for one area ("only fonts") runs that area's row below.
 2. **Pages.** Read the sitemap and follow the navigation. List the routes before auditing. Pick one page per template and say which routes were not covered. For local projects, find the running dev server (ports 3000, 5173, 8000, 8080, 4200, 4321, 1313).
 3. **Capture.** Run these from the folder that holds this `SKILL.md`. Once: `(cd scripts && npm install && npx playwright install chromium)`. Then:
+   Before the first run, tell the user how long it will take. Add `--estimate` to the capture command to get the script's figure without visiting anything, then add your own review time (roughly 2 to 5 minutes per page, more for form and stress tests). Say it is an estimate and go on without waiting, unless the total is over 15 minutes: then offer fewer pages or widths.
    ```bash
    node scripts/capture.mjs <url...> --out <report-dir>
    node scripts/analyze.mjs <report-dir>

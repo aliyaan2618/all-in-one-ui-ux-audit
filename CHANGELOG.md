@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Time estimate before a run and time left during it.
+
 ## 0.1.1
 
 - ZIP download for the Claude app.
