@@ -16,9 +16,9 @@ flowchart TD
 
 Stress tests and anything that submits or changes data run only on localhost or a test site you name.
 
-## Measured by script (37 rules)
+## Measured by script (50 rules)
 
-`axe-<rule> (all axe-core WCAG 2.2 A and AA rules)`, `blank-without-rel`, `broken-anchor`, `broken-image`, `broken-link`, `button-variants`, `clipped-text`, `console-error`, `console-warning`, `distorted-image`, `duplicate-id`, `failed-request`, `h1-count`, `heading-skip`, `keyboard-trap`, `near-duplicate-colors`, `no-focus-style`, `no-hover-style`, `no-lang`, `no-title`, `no-viewport-meta`, `off-brand-font`, `off-primary-button`, `off-scale-spacing`, `overflow-x`, `palette-size`, `placeholder-text`, `radius-variety`, `shadow-variety`, `small-body-text`, `target-comfort`, `target-size`, `tiny-text`, `too-many-fonts`, `type-scale`, `vertical-text`, `zoom-blocked`
+`axe-<rule> (all axe-core WCAG 2.2 A and AA rules)`, `blank-without-rel`, `broken-anchor`, `broken-image`, `broken-link`, `button-variants`, `canonical-conflict`, `canonical-mismatch`, `clipped-text`, `console-error`, `console-warning`, `distorted-image`, `duplicate-description`, `duplicate-id`, `duplicate-title`, `failed-request`, `h1-count`, `heading-skip`, `invalid-json-ld`, `keyboard-trap`, `near-duplicate-colors`, `no-canonical`, `no-favicon`, `no-focus-style`, `no-hover-style`, `no-lang`, `no-meta-description`, `no-robots-txt`, `no-sitemap`, `no-social-tags`, `no-title`, `no-viewport-meta`, `noindex`, `off-brand-font`, `off-primary-button`, `off-scale-spacing`, `overflow-x`, `palette-size`, `placeholder-text`, `radius-variety`, `robots-blocks-all`, `shadow-variety`, `small-body-text`, `target-comfort`, `target-size`, `tiny-text`, `too-many-fonts`, `type-scale`, `vertical-text`, `zoom-blocked`
 
 ## Checked by the agent (187 checks)
 

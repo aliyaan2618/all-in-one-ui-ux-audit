@@ -2,6 +2,8 @@
 
 Script rules: `placeholder-text`, `no-title`.
 
+SEO and metadata are measured too: `noindex`, `no-meta-description`, `duplicate-title`, `duplicate-description`, `no-canonical`, `canonical-conflict`, `canonical-mismatch`, `no-social-tags`, `invalid-json-ld`, `no-favicon`, `no-robots-txt`, `robots-blocks-all`, `no-sitemap`. These are presence checks. Wording quality and structured data choice belong to the `seo` skill.
+
 - **CNT-01** Buttons start with a verb and name the action; no bare "Submit" or "OK". Primary labels are about four words or fewer.
 - **CNT-02** Errors say what happened, why and what to do, with no codes or jargon.
 - **CNT-03** Success and loading messages name the thing.

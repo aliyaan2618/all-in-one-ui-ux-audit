@@ -107,6 +107,37 @@ export function analyze(data, config = {}) {
     for (const label of p.noHoverChange ?? []) add('no-hover-style', 'Low', 'states', `button "${label}" does not change on hover`, 'Add a hover style.', p);
   }
 
+  // Metadata does not change with width, so each URL is judged once.
+  const unique = [...new Map(data.pages.filter((p) => p.seo).map((p) => [p.url, p])).values()];
+  for (const p of unique) {
+    const page = { url: p.url, screenshot: p.screenshot };
+    const m = p.seo;
+    if (/noindex|\bnone\b/i.test(`${m.robots},${p.robotsHeader}`)) add('noindex', 'High', 'seo', 'page is set to noindex', 'Remove noindex if the page should appear in search.', page);
+    if (!m.description) add('no-meta-description', 'Medium', 'seo', 'no meta description', 'Add a unique meta description.', page);
+    if (!m.canonicals.length) add('no-canonical', 'Low', 'seo', 'no canonical link', 'Add a self-referencing canonical link.', page);
+    else if (new Set(m.canonicals).size > 1) add('canonical-conflict', 'Medium', 'seo', m.canonicals.join(', '), 'Keep one canonical link.', page);
+    else {
+      // Compare paths only, so a local build that points at the production host is not flagged.
+      const path = (u) => new URL(u).pathname.replace(/(index\.html)?\/*$/, '');
+      if (path(m.canonicals[0]) !== path(p.url)) add('canonical-mismatch', 'Low', 'seo', `canonical points to ${m.canonicals[0]}`, 'Confirm this page should hand its ranking to that URL.', page);
+    }
+    const social = [['og:title', m.ogTitle], ['og:image', m.ogImage], ['twitter:card', m.twitterCard]].filter(([, v]) => !v).map(([k]) => k);
+    if (social.length) add('no-social-tags', 'Low', 'seo', `missing ${social.join(', ')}`, 'Add the tags so shared links have a preview.', page);
+    for (const error of m.jsonLdErrors) add('invalid-json-ld', 'Medium', 'seo', error, 'Fix the JSON in the ld+json block.', page);
+    const site = data.sites?.find((s) => s.origin === new URL(p.url).origin);
+    if (!m.icon && site && !(site.favicon >= 200 && site.favicon < 400)) add('no-favicon', 'Low', 'seo', 'no icon link and no /favicon.ico', 'Add a favicon.', page);
+  }
+  for (const [rule, what, read] of [['duplicate-title', 'title', (p) => p.title], ['duplicate-description', 'meta description', (p) => p.seo.description]]) {
+    for (const [value, n] of count(unique.map(read).filter(Boolean))) {
+      if (n > 1) add(rule, 'Medium', 'seo', `${n} pages share the ${what} "${value.slice(0, 80)}"`, `Give each page its own ${what}.`);
+    }
+  }
+  for (const s of data.sites ?? []) {
+    if (s.robots.status !== 200) add('no-robots-txt', 'Low', 'seo', `${s.origin}/robots.txt returns ${s.robots.status}`, 'Serve a robots.txt that names the sitemap.');
+    else if (s.robots.blocksAll) add('robots-blocks-all', 'High', 'seo', `${s.origin}/robots.txt disallows everything`, 'Allow crawling if the site should be indexed.');
+    if (s.sitemap.status !== 200 || !s.sitemap.valid) add('no-sitemap', 'Medium', 'seo', `${s.sitemap.url} returns ${s.sitemap.status}${s.sitemap.status === 200 ? ' but is not a sitemap' : ''}`, 'Serve a valid XML sitemap.');
+  }
+
   for (const b of data.links.broken) add('broken-link', typeof b.status === 'number' && b.status >= 500 ? 'Critical' : 'High', 'links', `${b.status} ${b.url}`, 'Fix or remove the link.');
 
   // Site-wide consistency, measured on desktop so responsive variants are not counted as drift.

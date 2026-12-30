@@ -33,6 +33,7 @@ test('finds every planted defect', async () => {
     'no-lang', 'duplicate-id', 'placeholder-text', 'broken-anchor', 'broken-link', 'heading-skip',
     'console-error', 'failed-request', 'axe-color-contrast', 'axe-image-alt', 'no-focus-style',
     'no-hover-style', 'too-many-fonts',
+    'noindex', 'no-meta-description', 'no-canonical', 'no-social-tags', 'invalid-json-ld', 'no-robots-txt', 'no-sitemap',
   ];
   assert.deepEqual(expected.filter((r) => !rules.has(r)), []);
 });
@@ -55,4 +56,17 @@ test('rejects bad arguments', () => {
 test('normalizes generated font names', () => {
   assert.equal(family('__Inter_4d2437, sans-serif'), 'Inter');
   assert.equal(family('__Poppins_Fallback_e66099'), 'Poppins');
+});
+
+test('judges metadata across pages and site files', () => {
+  const page = (path, canonicals) => ({
+    url: `https://example.com/${path}`, width: 1280, title: 'Same', lang: 'en', viewportMeta: 'width=device-width',
+    elements: [], overflowing: [], clipped: [], vertical: [], targets: [], images: [], links: [], headings: [{ level: 1 }],
+    duplicateIds: [], missingAnchors: [], placeholderText: [], consoleErrors: [], failedRequests: [], horizontalOverflow: 0,
+    seo: { description: 'Same text', robots: '', canonicals, ogTitle: 'a', ogImage: 'b', twitterCard: 'c', icon: false, jsonLdErrors: [] },
+  });
+  const sites = [{ origin: 'https://example.com', robots: { status: 200, blocksAll: true }, sitemap: { url: 's', status: 200, valid: true }, favicon: 404 }];
+  const pages = [page('a', ['https://example.com/a', 'https://example.com/b']), page('b', ['https://example.com/a'])];
+  const rules = new Set(analyze({ pages, sites, links: { broken: [] }, failures: [] }).findings.map((f) => f.rule));
+  assert.deepEqual(['canonical-conflict', 'canonical-mismatch', 'duplicate-title', 'duplicate-description', 'robots-blocks-all', 'no-favicon'].filter((r) => !rules.has(r)), []);
 });

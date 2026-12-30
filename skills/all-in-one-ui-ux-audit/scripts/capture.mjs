@@ -114,7 +114,23 @@ function inspect() {
     text: (a.textContent || a.getAttribute('aria-label') || '').trim().slice(0, 60),
   }));
   const body = document.body.innerText;
+  const meta = (name) => document.querySelector(`meta[name="${name}" i], meta[property="${name}" i]`)?.content?.trim() ?? '';
+  const jsonLdErrors = [];
+  for (const script of document.querySelectorAll('script[type="application/ld+json"]')) {
+    try { JSON.parse(script.textContent); } catch (e) { jsonLdErrors.push(e.message.slice(0, 120)); }
+  }
+  const seo = {
+    description: meta('description'),
+    robots: meta('robots'),
+    canonicals: [...document.querySelectorAll('link[rel~="canonical" i]')].map((l) => l.href),
+    ogTitle: meta('og:title'),
+    ogImage: meta('og:image'),
+    twitterCard: meta('twitter:card'),
+    icon: !!document.querySelector('link[rel*="icon" i]'),
+    jsonLdErrors,
+  };
   return {
+    seo,
     title: document.title,
     lang: document.documentElement.lang,
     viewportMeta: document.querySelector('meta[name=viewport]')?.content ?? null,
@@ -202,11 +218,33 @@ async function checkLinks(context, pages, max) {
   return { checked: Math.min(urls.length, max), skipped: Math.max(0, urls.length - max), broken };
 }
 
+// robots.txt, sitemap and the default favicon, once per origin.
+async function checkSiteFiles(context, urls) {
+  const sites = [];
+  const get = (url) => context.request.get(url, { timeout: 15000 }).then(
+    async (r) => ({ status: r.status(), body: r.status() < 400 ? (await r.text()).slice(0, 5000) : '' }),
+    () => ({ status: 0, body: '' }));
+  for (const origin of new Set(urls.map((u) => new URL(u).origin))) {
+    const robots = await get(`${origin}/robots.txt`);
+    const declared = robots.body.match(/^sitemap:\s*(\S+)/im)?.[1];
+    const sitemap = await get(declared ?? `${origin}/sitemap.xml`);
+    const favicon = await get(`${origin}/favicon.ico`);
+    sites.push({
+      origin,
+      robots: { status: robots.status, blocksAll: /user-agent:\s*\*\s*[\r\n]+(?:allow:.*[\r\n]+)*disallow:\s*\/\s*$/im.test(robots.body) },
+      sitemap: { url: declared ?? `${origin}/sitemap.xml`, status: sitemap.status, valid: /<(urlset|sitemapindex)[\s>]/.test(sitemap.body) },
+      favicon: favicon.status,
+    });
+  }
+  return sites;
+}
+
 export async function capture(opts) {
   const playwright = await import('playwright');
   mkdirSync(join(opts.out, 'screenshots'), { recursive: true });
   const pages = [], failures = [];
   let links = { checked: 0, skipped: 0, broken: [] };
+  let sites = [];
 
   for (const name of opts.browsers) {
     if (!playwright[name]) throw new Error(`unknown browser ${name}`);
@@ -227,7 +265,7 @@ export async function capture(opts) {
           const data = await page.evaluate(inspect);
           const screenshot = join('screenshots', `${name}-p${index + 1}-${width}.png`);
           await page.screenshot({ path: join(opts.out, screenshot), fullPage: true, animations: 'disabled' });
-          const record = { url, width, browser: name, status: response?.status() ?? null, screenshot, consoleErrors, failedRequests, ...data };
+          const record = { url, width, browser: name, status: response?.status() ?? null, robotsHeader: response?.headers()['x-robots-tag'] ?? '', screenshot, consoleErrors, failedRequests, ...data };
           // One width is enough for checks that do not depend on layout.
           if (width === (opts.widths.find((w) => w >= 1280) ?? opts.widths.at(-1))) {
             record.axe = await runAxe(page);
@@ -244,10 +282,13 @@ export async function capture(opts) {
         }
       }
     }
-    if (name === opts.browsers[0]) links = await checkLinks(context, pages, opts.maxLinks);
+    if (name === opts.browsers[0]) {
+      links = await checkLinks(context, pages, opts.maxLinks);
+      sites = await checkSiteFiles(context, opts.urls);
+    }
     await browser.close();
   }
-  const result = { capturedAt: new Date().toISOString(), urls: opts.urls, widths: opts.widths, pages, links, failures };
+  const result = { capturedAt: new Date().toISOString(), urls: opts.urls, widths: opts.widths, pages, links, sites, failures };
   writeFileSync(join(opts.out, 'styles.json'), JSON.stringify(result));
   return result;
 }
