@@ -4,6 +4,21 @@ An agent skill that audits a website's UI and UX: responsiveness, color and font
 
 A Playwright script measures what can be measured, and the agent judges the rest from screenshots.
 
+## Why this
+
+A full website review usually means several separate tools: one for responsiveness, one for accessibility, one for speed and SEO, one for links, and a person to judge the design. Each gives its own report, and you merge them by hand.
+
+This skill does it in one go. You give it a URL, and one request:
+
+- finds the pages and picks one per template
+- takes screenshots at eight widths, from 320 to 2560px
+- measures colors, fonts, spacing, contrast, tap targets, links and metadata
+- checks states, user flows, content, conversion and signs of generic AI design
+- runs web-quality-skills for performance, accessibility, SEO and best practices
+- removes duplicates and false positives, then writes one report with a verdict, evidence and fixes in order of severity
+
+You can also ask for one area only, such as fonts or links. See [what it will not do](#what-it-will-not-do) for the limits.
+
 ## Install
 
 ### Claude Code
