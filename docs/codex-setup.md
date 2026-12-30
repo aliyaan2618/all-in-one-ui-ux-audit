@@ -4,6 +4,9 @@ Not yet tested with the Codex CLI.
 
 ```bash
 codex plugin marketplace add aliyaan2618/all-in-one-ui-ux-audit
+```
+
+```bash
 npx skills add addyosmani/web-quality-skills
 ```
 
