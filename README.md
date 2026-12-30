@@ -1,4 +1,4 @@
-# All-in-one UI/UX Audit
+# All-in-one Website UI/UX Audit
 
 An agent skill that audits a website's UI and UX: responsiveness, color and font consistency, spacing, components, states, user flows, forms, links, content, accessibility and basic SEO metadata. It builds on [web-quality-skills](https://github.com/addyosmani/web-quality-skills) for performance, accessibility, SEO and best practices.
 
