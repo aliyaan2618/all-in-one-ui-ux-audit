@@ -1,5 +1,5 @@
 {
   "name": "all-in-one-ui-ux-audit",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "All-in-one UI/UX audit skill: responsiveness, color and font consistency, components, states, flows, forms, links and accessibility, on top of web-quality-skills."
 }
