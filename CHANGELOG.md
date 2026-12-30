@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- AI tells: 14 checks for template looks and generic copy, and an optional impeccable critique.
+
 ## 0.1.2
 
 - Time estimate before a run and time left during it.

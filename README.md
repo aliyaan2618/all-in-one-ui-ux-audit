@@ -1,6 +1,6 @@
 # All-in-one Website UI/UX Audit
 
-An agent skill that audits a website's UI and UX: responsiveness, color and font consistency, spacing, components, states, user flows, forms, links, content, accessibility and basic SEO metadata. It builds on [web-quality-skills](https://github.com/addyosmani/web-quality-skills) for performance, accessibility, SEO and best practices.
+An agent skill that audits a website's UI and UX: responsiveness, color and font consistency, spacing, components, states, user flows, forms, links, content, accessibility and basic SEO metadata. It builds on [web-quality-skills](https://github.com/addyosmani/web-quality-skills) for performance, accessibility, SEO and best practices, and uses [impeccable](https://github.com/pbakaus/impeccable) for a design critique if you have it installed.
 
 A Playwright script measures what can be measured, and the agent judges the rest from screenshots.
 
@@ -34,7 +34,7 @@ Needs Node 22.22 or later. The first run installs Playwright and Chromium (about
 
 ## All tests
 
-67 script rules and 194 agent checks. Click an area to open it. Not every check applies to every site.
+67 script rules and 208 agent checks. Click an area to open it. Not every check applies to every site.
 
 <details>
 <summary>Measured by script (67 rules)</summary>
@@ -146,9 +146,29 @@ Needs Node 22.22 or later. The first run installs Playwright and Chromium (about
 - **POL-07** Optical alignment: text in buttons and icons look centered.
 - **POL-08** Hover changes are perceptible (about 10%); 100-300ms for feedback.
 - **POL-09** Animations have a purpose and do not imitate ads.
-- **POL-10** Template tells: default gradients, everything centered, identical card triplets, emoji as icons, gray text with no token, mixed border weights.
+- **POL-10** Details follow the design system: no gray text without a token, no mixed border weights, nothing centered by default. Template and AI looks are AIT-01 to AIT-14.
 - **POL-11** Important content does not sit in ad-shaped zones.
 - **POL-12** Give the critique as problem and effect first, then a fix. Note what works.
+
+</details>
+
+<details>
+<summary>AI tells (14)</summary>
+
+- **AIT-01** Color: no default purple-to-blue gradients, gradient headings, or glowing accents on dark that the brand does not use.
+- **AIT-02** Sections differ in shape. No page built from repeated rows of same-size icon, heading and text cards, and no cards inside cards.
+- **AIT-03** The hero is specific to the product, not a centered headline, two buttons and a row of big-number stats.
+- **AIT-04** No small label above every heading, and no 01 / 02 / 03 numbering where order means nothing.
+- **AIT-05** Surface effects have a reason: no frosted glass, colored side bars on rounded boxes, or soft shadows applied to everything.
+- **AIT-06** Icons come from one drawn set, not emoji or text symbols.
+- **AIT-07** Type is chosen: monospace is for code and data, not for a technical feel, and headings are not one default font at one weight.
+- **AIT-08** Images, charts and product shots show the real product, not abstract blobs, fake dashboards or decorative sparklines.
+- **AIT-09** Motion is selective: not every section fades up the same way on scroll.
+- **AIT-10** Swap test: headings and claims stop making sense if a competitor's name is put in.
+- **AIT-11** No stock hype ("seamless", "unlock", "elevate", "supercharge", "in today's fast-paced world").
+- **AIT-12** No repeated formulas: "not just X, but Y", forced groups of three, a question answered by the next line, or a dash in most sentences.
+- **AIT-13** Numbers, quotes, customer names and logos have a source. List unsourced ones for the owner to confirm; do not call them false.
+- **AIT-14** Sections add something new. No paragraph restates its heading or the section before it.
 
 </details>
 

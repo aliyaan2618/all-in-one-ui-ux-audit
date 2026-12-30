@@ -1,6 +1,6 @@
 ---
 name: all-in-one-ui-ux-audit
-description: Audit a website's UI and UX end to end with screenshots and computed styles - responsiveness, color and font consistency, spacing, components, states, user flows, forms, links, content, conversion, accessibility, performance and SEO. Use when asked to "audit my site", "full UI/UX audit", "check responsiveness", "check colors", "font mismatch", "QA the website before release", or "visual regression check".
+description: Audit a website's UI and UX end to end with screenshots and computed styles - responsiveness, color and font consistency, spacing, components, states, user flows, forms, links, content, conversion, accessibility, performance and SEO. Use when asked to "audit my site", "full UI/UX audit", "check responsiveness", "check colors", "font mismatch", "does this look AI-made", "QA the website before release", or "visual regression check".
 license: MIT
 metadata:
   author: aliyaan2618
@@ -38,7 +38,8 @@ Measure first, judge second, and report only what you can show evidence for.
 4. **Read** `findings.md` and its limits list, then open the screenshots that High and Critical rows cite, plus one narrow and one wide per page. Confirm each finding on screen and drop false positives, saying why.
 5. **Judge** what numbers cannot: load only the reference files you need from the table. The script never clicks or types. On a test site, a full audit includes `form-testing.md` and `stress-testing.md`: press every button and submit every form.
 6. **Web quality.** Run the `web-quality-audit` skill for performance, accessibility, SEO and best practices. If it is not installed, say so in the report and tell the user: `npx skills add addyosmani/web-quality-skills`.
-7. **Report** once, merged and de-duplicated.
+7. **AI tells.** Judge `references/ai-tells.md` yourself. Then, if the `impeccable` skill is installed, run its critique on the audited pages as a read-only run: no fixes, no saved snapshot, no closing questions. Merge what it adds and apply the severity limit in `ai-tells.md` to findings about looks. If it is not installed, say so in the report and tell the user: `npx skills add pbakaus/impeccable`. A missing `impeccable` never makes the verdict Incomplete.
+8. **Report** once, merged and de-duplicated.
 
 ## Reference files
 
@@ -51,6 +52,7 @@ Measure first, judge second, and report only what you can show evidence for.
 | Layout and spacing | `references/layout-spacing.md` | full audit |
 | Components | `references/components.md` | full audit, two or more pages |
 | Visual polish | `references/visual-polish.md` | full audit |
+| AI tells | `references/ai-tells.md` | full audit, "AI slop", "looks AI-made" |
 | States | `references/states.md` | full audit |
 | User flows | `references/ux-flows.md` | full audit |
 | Scenarios | `references/scenario-testing.md` | apps with accounts or data |

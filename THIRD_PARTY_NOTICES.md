@@ -13,6 +13,7 @@ No code or text files are copied from these projects. Their checks and threshold
 | [lackeyjb/playwright-skill](https://github.com/lackeyjb/playwright-skill) | MIT | 2025 lackeyjb |
 | [vercel-labs/web-interface-guidelines](https://github.com/vercel-labs/web-interface-guidelines) | MIT | Vercel |
 | [anthropics/knowledge-work-plugins](https://github.com/anthropics/knowledge-work-plugins) | Apache-2.0 | Anthropic |
+| [pbakaus/impeccable](https://github.com/pbakaus/impeccable) (optional, installed by the user) | Apache-2.0 | its authors |
 | [az9713/playwright-ui-testing](https://github.com/az9713/playwright-ui-testing) | no license file | test areas only, nothing copied |
 
 `--headers` runs [MDN HTTP Observatory](https://github.com/mdn/mdn-http-observatory) (MPL-2.0) with `npx`, and `--external-links` uses [lychee](https://github.com/lycheeverse/lychee) (Apache-2.0 or MIT) if installed.

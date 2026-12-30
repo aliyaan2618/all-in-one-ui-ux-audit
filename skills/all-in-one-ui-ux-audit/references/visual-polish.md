@@ -11,6 +11,6 @@ Judgment checks. Look at the screenshot for two seconds first and note what you 
 - **POL-07** Optical alignment: text in buttons and icons look centered.
 - **POL-08** Hover changes are perceptible (about 10%); 100-300ms for feedback.
 - **POL-09** Animations have a purpose and do not imitate ads.
-- **POL-10** Template tells: default gradients, everything centered, identical card triplets, emoji as icons, gray text with no token, mixed border weights.
+- **POL-10** Details follow the design system: no gray text without a token, no mixed border weights, nothing centered by default. Template and AI looks are AIT-01 to AIT-14.
 - **POL-11** Important content does not sit in ad-shaped zones.
 - **POL-12** Give the critique as problem and effect first, then a fix. Note what works.

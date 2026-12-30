@@ -2,7 +2,7 @@
 
 Every test found in the source repositories, and where it lives here.
 
-Status: **scripted** (measured by `capture.mjs` and `analyze.mjs`), **agent** (checked by the agent from a reference file), **covered** (by web-quality-skills), **left out** (with the reason).
+Status: **scripted** (measured by `capture.mjs` and `analyze.mjs`), **agent** (checked by the agent from a reference file), **covered** (by web-quality-skills, or impeccable where named), **left out** (with the reason).
 
 ## Grouped sources
 
@@ -33,6 +33,8 @@ Status: **scripted** (measured by `capture.mjs` and `analyze.mjs`), **agent** (c
 | Deque axe-accessibility | analyze, fix, re-scan loop with round cap; grouped instances | SKILL.md Fixing | agent |
 | Deque axe-accessibility | guided tests and AI rules | need a paid service | left out |
 | lackeyjb playwright-skill | dev-server ports, check the page before claiming success | SKILL.md Workflow | agent |
+| impeccable | template looks and generic copy | AIT-01 to AIT-14 | agent |
+| impeccable | full design critique and detector | optional separate skill, SKILL.md Workflow | covered |
 | web-quality-skills | performance, Core Web Vitals, accessibility, SEO, best practices | installed as a dependency | covered |
 
 ## az9713/playwright-ui-testing, by test id

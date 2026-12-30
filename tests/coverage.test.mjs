@@ -6,7 +6,7 @@ const skill = new URL('../skills/all-in-one-ui-ux-audit/', import.meta.url);
 const read = (path) => readFileSync(new URL(path, skill), 'utf8');
 const coverage = readFileSync(new URL('../docs/COVERAGE.md', import.meta.url), 'utf8');
 const references = readdirSync(new URL('references/', skill)).map((f) => read(`references/${f}`)).join('\n');
-const ids = /\b(?:RSP|CLR|TYP|LAY|CMP|POL|STA|FLW|SCN|STR|FRM|CNT|LNK|CNV|REG|A11|SRC)-\d\d\b/g;
+const ids = /\b(?:RSP|CLR|TYP|LAY|CMP|POL|STA|FLW|SCN|STR|FRM|CNT|LNK|CNV|REG|AIT|A11|SRC)-\d\d\b/g;
 
 test('every row has a status', () => {
   const rows = coverage.split('\n').filter((l) => l.startsWith('| ') && !/^\| (Source|Ids) \|/.test(l));

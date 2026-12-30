@@ -8,7 +8,8 @@ flowchart TD
  D --> E[5 Agent confirms on screenshots, drops false positives]
  E --> F[6 Agent checks from reference files]
  F --> G[7 web-quality-audit: performance, accessibility, SEO, best practices]
- G --> H[8 One report and verdict]
+ G --> K[8 AI tells, plus impeccable critique if installed]
+ K --> H[9 One report and verdict]
  H --> I{Fix requested?}
  I -- yes --> C
  I -- no --> J[Done]
@@ -20,7 +21,7 @@ Stress tests and anything that submits or changes data run only on localhost or 
 
 `axe-<rule> (all axe-core WCAG 2.2 A and AA rules)`, `bare-404`, `blank-without-rel`, `broken-anchor`, `broken-external-link`, `broken-image`, `broken-link`, `button-variants`, `canonical-conflict`, `canonical-mismatch`, `clipped-text`, `cls-high`, `console-error`, `console-warning`, `cookies-before-consent`, `dark-contrast`, `distorted-image`, `duplicate-description`, `duplicate-id`, `duplicate-title`, `failed-request`, `field-without-label`, `h1-count`, `heading-skip`, `html-invalid`, `invalid-json-ld`, `keyboard-trap`, `lcp-slow`, `motion-not-reduced`, `near-duplicate-colors`, `no-autocomplete`, `no-canonical`, `no-favicon`, `no-focus-style`, `no-hover-style`, `no-lang`, `no-meta-description`, `no-robots-txt`, `no-sitemap`, `no-social-tags`, `no-title`, `no-viewport-meta`, `noindex`, `off-brand-font`, `off-primary-button`, `off-scale-spacing`, `overflow-x`, `palette-size`, `paste-blocked`, `placeholder-text`, `radius-variety`, `robots-blocks-all`, `security-header`, `shadow-variety`, `small-body-text`, `soft-404`, `target-comfort`, `target-size`, `text-zoom-overflow`, `third-party-before-consent`, `tiny-text`, `too-many-fonts`, `type-scale`, `vague-link-text`, `vertical-text`, `wrong-input-type`, `zoom-blocked`
 
-## Checked by the agent (194 checks)
+## Checked by the agent (208 checks)
 
 ### Responsive (22)
 
@@ -109,9 +110,26 @@ Stress tests and anything that submits or changes data run only on localhost or 
 - **POL-07** Optical alignment: text in buttons and icons look centered.
 - **POL-08** Hover changes are perceptible (about 10%); 100-300ms for feedback.
 - **POL-09** Animations have a purpose and do not imitate ads.
-- **POL-10** Template tells: default gradients, everything centered, identical card triplets, emoji as icons, gray text with no token, mixed border weights.
+- **POL-10** Details follow the design system: no gray text without a token, no mixed border weights, nothing centered by default. Template and AI looks are AIT-01 to AIT-14.
 - **POL-11** Important content does not sit in ad-shaped zones.
 - **POL-12** Give the critique as problem and effect first, then a fix. Note what works.
+
+### AI tells (14)
+
+- **AIT-01** Color: no default purple-to-blue gradients, gradient headings, or glowing accents on dark that the brand does not use.
+- **AIT-02** Sections differ in shape. No page built from repeated rows of same-size icon, heading and text cards, and no cards inside cards.
+- **AIT-03** The hero is specific to the product, not a centered headline, two buttons and a row of big-number stats.
+- **AIT-04** No small label above every heading, and no 01 / 02 / 03 numbering where order means nothing.
+- **AIT-05** Surface effects have a reason: no frosted glass, colored side bars on rounded boxes, or soft shadows applied to everything.
+- **AIT-06** Icons come from one drawn set, not emoji or text symbols.
+- **AIT-07** Type is chosen: monospace is for code and data, not for a technical feel, and headings are not one default font at one weight.
+- **AIT-08** Images, charts and product shots show the real product, not abstract blobs, fake dashboards or decorative sparklines.
+- **AIT-09** Motion is selective: not every section fades up the same way on scroll.
+- **AIT-10** Swap test: headings and claims stop making sense if a competitor's name is put in.
+- **AIT-11** No stock hype ("seamless", "unlock", "elevate", "supercharge", "in today's fast-paced world").
+- **AIT-12** No repeated formulas: "not just X, but Y", forced groups of three, a question answered by the next line, or a dash in most sentences.
+- **AIT-13** Numbers, quotes, customer names and logos have a source. List unsourced ones for the owner to confirm; do not call them false.
+- **AIT-14** Sections add something new. No paragraph restates its heading or the section before it.
 
 ### States and feedback (15)
 
