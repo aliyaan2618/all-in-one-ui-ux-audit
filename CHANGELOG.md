@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.3
 
 - AI tells: 14 checks for template looks and generic copy, and an optional impeccable critique.
 
