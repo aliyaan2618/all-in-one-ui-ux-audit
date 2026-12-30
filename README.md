@@ -380,6 +380,7 @@ Needs Node 22.22 or later. The first run installs Playwright and Chromium (about
 
 ## What it will not do
 
+- No redesign. It reports problems and fixes them only when you ask; it does not create a new look or layout.
 - No form submits, logins or deletes on live sites. Those checks need localhost or a test site you name.
 - No attack testing (XSS, SQL injection, CSRF).
 - No real-device, analytics or user testing. An audit does not replace them.
