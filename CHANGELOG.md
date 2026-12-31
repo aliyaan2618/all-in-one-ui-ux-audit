@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.4
 
 - `report.html`, a dashboard with an overview, findings and all tests, next to `report.md`, both written by `report.mjs` from `report.json`.
 - Every possible check is compulsory. The report lists each check that did not run, why, and how to run it.
