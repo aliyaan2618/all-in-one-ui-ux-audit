@@ -8,6 +8,10 @@ An agent skill that audits a website's UI and UX: responsiveness, color and font
 
 A Playwright script measures what can be measured, and the agent judges the rest from screenshots.
 
+![The audit dashboard: verdict, test results, solved findings, a map of all 294 tests by area, and what to fix first](docs/images/dashboard.png)
+
+*The report for a made-up shop, with sample data.*
+
 ## Why this
 
 A full website review usually means several separate tools: one for responsiveness, one for accessibility, one for speed and SEO, one for links, and a person to judge the design. Each gives its own report, and you merge them by hand.
@@ -57,6 +61,10 @@ Needs Node 22.22 or later. The first run installs Playwright with Chromium, Fire
 
 - `report.html`: a dashboard. The overview shows the verdict, a map of every test by area and what to fix first. You can filter and search everything. Each finding shows a zoomed screenshot with the problem marked, one line on what is wrong and one on the fix. Open it in any browser.
 - `report.md`: the same report as text, for pull requests and tickets.
+
+![The findings page: each problem has a marked screenshot, its fix, the test that caught it and a link. Solved ones show before and after](docs/images/findings.png)
+
+*Findings, with sample data.*
 
 Every check that can run must run: the report is refused until each one is done or has a real reason, such as needing a phone or your sign-in. The report ends with one list of all 294 tests: pass, fail with a link to the finding, skipped, or couldn't run with the reason and how to run it.
 
