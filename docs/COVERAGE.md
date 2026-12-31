@@ -34,7 +34,7 @@ Status: **scripted** (measured by `capture.mjs` and `analyze.mjs`), **agent** (c
 | Deque axe-accessibility | guided tests and AI rules | need a paid service | left out |
 | lackeyjb playwright-skill | dev-server ports, check the page before claiming success | SKILL.md Workflow | agent |
 | impeccable | template looks and generic copy | AIT-01 to AIT-14 | agent |
-| impeccable | full design critique and detector | optional separate skill, SKILL.md Workflow | covered |
+| impeccable | full design critique and detector | installed as a dependency, SKILL.md Workflow | covered |
 | web-quality-skills | performance, Core Web Vitals, accessibility, SEO, best practices | installed as a dependency | covered |
 
 ## az9713/playwright-ui-testing, by test id

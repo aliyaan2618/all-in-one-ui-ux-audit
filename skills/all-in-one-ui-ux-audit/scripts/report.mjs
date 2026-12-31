@@ -20,6 +20,7 @@ export const CHECKS = {
   judged: 'Judged checks from the reference files',
   'ai-tells': 'AI tells',
   impeccable: 'Impeccable critique',
+  'code-scan': 'Source code scan',
   'web-quality': 'Web quality: accessibility, SEO, best practices',
   speed: 'Load speed on a production build or live site',
   buttons: 'Every button on every page in scope',

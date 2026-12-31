@@ -27,6 +27,24 @@
         "name": "Addy Osmani",
         "url": "https://github.com/addyosmani"
       }
+    },
+    {
+      "name": "impeccable",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/pbakaus/impeccable.git",
+        "path": "plugin/skills"
+      },
+      "description": "Design critique skill by Paul Bakaus. Only the skill, without the hooks that its own plugin runs on every edit.",
+      "strict": false,
+      "skills": [
+        "./impeccable"
+      ],
+      "license": "Apache-2.0",
+      "author": {
+        "name": "Paul Bakaus",
+        "url": "https://github.com/pbakaus"
+      }
     }
   ]
 }

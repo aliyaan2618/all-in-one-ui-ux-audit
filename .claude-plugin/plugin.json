@@ -10,6 +10,7 @@
   "repository": "https://github.com/aliyaan2618/all-in-one-ui-ux-audit",
   "license": "MIT",
   "dependencies": [
-    "web-quality-skills"
+    "web-quality-skills",
+    "impeccable"
   ]
 }

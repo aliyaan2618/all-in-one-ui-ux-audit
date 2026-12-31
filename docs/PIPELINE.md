@@ -8,7 +8,7 @@ flowchart TD
  D --> E[5 Agent confirms on screenshots, drops false positives]
  E --> F[6 Agent checks from reference files; press.mjs presses every button on a test site; modes.mjs checks print, zoom, blocked storage and hidden focus]
  F --> G[7 web-quality-audit: performance, accessibility, SEO, best practices]
- G --> K[8 AI tells, plus impeccable critique if installed]
+ G --> K[8 AI tells, plus impeccable critique and source code scan]
  K --> H[9 report.mjs: verdict, report.md and report.html]
  H --> I{Fix requested?}
  I -- yes --> C

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Impeccable now installs with the plugin in Claude Code: only its skill, without its hooks.
+- When the source code is available, the audit scans it too.
+
 ## 0.1.5
 
 - Every audit starts by telling the user, in bullets, how many pages it tests and how long it takes.

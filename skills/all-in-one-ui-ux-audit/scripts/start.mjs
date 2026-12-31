@@ -47,7 +47,7 @@ export function starter(dir) {
     summary: [], top: [], findings: [...drafts.values()],
     checks: {
       chromium: widths('chromium').length ? { status: 'run', detail: seen('chromium') } : todo(), firefox: todo(seen('firefox')), webkit: todo(seen('webkit')),
-      judged: todo(), 'ai-tells': todo(), impeccable: todo(), 'web-quality': todo(), speed: todo(),
+      judged: todo(), 'ai-tells': todo(), impeccable: todo(), 'code-scan': todo(), 'web-quality': todo(), speed: todo(),
       buttons: pressed && !pressed.some((r) => r.error || r.capped) ? { status: 'run', detail: cut(pressed.map((r) => `${r.pressed.length} in ${r.browser}`).join(', '), 80) } : todo(),
       forms: todo(), stress: todo(), keyboard: todo(), modes: todo(),
       'links-internal': data.links.skipped || data.links.unverified?.length ? todo(`${data.links.checked - (data.links.unverified?.length ?? 0)} of ${data.links.checked + data.links.skipped} links`) : { status: 'run', detail: `${data.links.checked} links` },

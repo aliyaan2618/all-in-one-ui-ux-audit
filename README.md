@@ -4,11 +4,11 @@
 
 New audit skills keep appearing, and comparing them to find the best one is tedious. So I merged the useful checks from the ones I found into a single skill. When a better check comes along, I add it here, so you update one plugin instead of evaluating the next tool.
 
-An agent skill that audits a website's UI and UX: responsiveness, color and font consistency, spacing, components, states, user flows, forms, links, content, accessibility and basic SEO metadata. It builds on [web-quality-skills](https://github.com/addyosmani/web-quality-skills) for performance, accessibility, SEO and best practices, and uses [impeccable](https://github.com/pbakaus/impeccable) for a design critique if you have it installed.
+An agent skill that audits a website's UI and UX: responsiveness, color and font consistency, spacing, components, states, user flows, forms, links, content, accessibility and basic SEO metadata. It builds on [web-quality-skills](https://github.com/addyosmani/web-quality-skills) for performance, accessibility, SEO and best practices, and on [impeccable](https://github.com/pbakaus/impeccable) for a design critique.
 
 A Playwright script measures what can be measured, and the agent judges the rest from screenshots.
 
-![The audit dashboard: verdict, test results, solved findings, a map of all 294 tests by area, and what to fix first](docs/images/dashboard.png)
+![The audit dashboard: verdict, test results, solved findings, a map of all 295 tests by area, and what to fix first](docs/images/dashboard.png)
 
 *The report for a made-up shop, with sample data.*
 
@@ -21,6 +21,7 @@ This skill does it in one go. You give it a URL, and one request:
 - finds the pages and picks one per template
 - takes screenshots at eight widths, from 320 to 2560px
 - measures colors, fonts, spacing, contrast, tap targets, links and metadata
+- scans the source code, when you have it, for problems that never show on the page
 - checks states, user flows, content, conversion and signs of generic AI design
 - runs web-quality-skills for performance, accessibility, SEO and best practices
 - removes duplicates and false positives, then writes one report, as Markdown and HTML, with a verdict, evidence, links and fixes in order of severity
@@ -41,7 +42,7 @@ Send these one at a time; the app accepts one `/plugin` command per message.
 /plugin install all-in-one-ui-ux-audit@all-in-one-ui-ux-audit
 ```
 
-This installs web-quality-skills too. If you already installed it from its own marketplace, you will have a second copy; disable one.
+This installs web-quality-skills and impeccable too, so there is nothing else to add. From impeccable you get only the skill, not the hooks that its own plugin runs on every edit. If you already have either one, you will have a second copy; disable one.
 
 ### Codex and Gemini CLI
 
@@ -66,7 +67,7 @@ Needs Node 22.22 or later. The first run installs Playwright with Chromium, Fire
 
 *Findings, with sample data.*
 
-Every check that can run must run: the report is refused until each one is done or has a real reason, such as needing a phone or your sign-in. The report ends with one list of all 294 tests: pass, fail with a link to the finding, skipped, or couldn't run with the reason and how to run it.
+Every check that can run must run: the report is refused until each one is done or has a real reason, such as needing a phone or your sign-in. The report ends with one list of all 295 tests: pass, fail with a link to the finding, skipped, or couldn't run with the reason and how to run it.
 
 Every finding links to the place it was found. After you fix things, run the audit again: findings that were rechecked and are gone get a green ✅ Solved mark.
 
@@ -408,7 +409,6 @@ Full audits run in Chromium, Firefox and WebKit, the engine Safari uses. WebKit 
 - No redesign. It reports problems and fixes them only when you ask; it does not create a new look or layout.
 - No form submits, logins or deletes on live sites. Those checks need localhost or a test site you name.
 - No attack testing (XSS, SQL injection, CSRF).
-- No real-device, analytics or user testing. An audit does not replace them.
 
 ## Coverage
 
