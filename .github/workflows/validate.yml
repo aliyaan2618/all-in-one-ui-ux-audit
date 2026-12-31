@@ -12,7 +12,7 @@ jobs:
         with:
           node-version: 22
       - run: for f in .claude-plugin/*.json .agents/plugins/*.json codex/.codex-plugin/*.json gemini-extension.json; do python3 -m json.tool "$f" > /dev/null; done
-      - run: npm install && npx playwright install --with-deps chromium
+      - run: npm install && npx playwright install --with-deps chromium firefox webkit
         working-directory: skills/all-in-one-ui-ux-audit/scripts
       - run: node --test tests/*.test.mjs
       - run: npx --yes skills-ref validate skills/all-in-one-ui-ux-audit

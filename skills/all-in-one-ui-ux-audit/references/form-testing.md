@@ -2,6 +2,8 @@
 
 Script rules: `paste-blocked`, `field-without-label`, `wrong-input-type`, `no-autocomplete`. Inspect markup on any site. Submitting is **[test-site]**.
 
+When a form would reach a real service, do not skip it. Intercept its request in Playwright (`page.route`) and answer with a test success, a 500 and a slow reply. That covers FRM-05 to FRM-11 without sending anything. Only the real delivery then needs the user's OK.
+
 - **FRM-01** Every field has a visible label; the placeholder is not the label.
 - **FRM-02** Required fields and formats are explained before typing.
 - **FRM-03** Correct `type`, `inputmode` and `autocomplete`; 16px text so phones do not zoom.

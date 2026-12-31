@@ -5,11 +5,11 @@ import { mkdtempSync, readFileSync, rmSync, existsSync, writeFileSync } from 'no
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { capture, estimate, parseArgs } from '../skills/all-in-one-ui-ux-audit/scripts/capture.mjs';
+import { capture, estimate, parseArgs, widthsFor } from '../skills/all-in-one-ui-ux-audit/scripts/capture.mjs';
 import { compareImages } from '../skills/all-in-one-ui-ux-audit/scripts/compare.mjs';
-import { analyze, contrast, family, passingColor, parseColor } from '../skills/all-in-one-ui-ux-audit/scripts/analyze.mjs';
+import { analyze, markSolved, toMarkdown, contrast, family, passingColor, parseColor } from '../skills/all-in-one-ui-ux-audit/scripts/analyze.mjs';
 
-async function audit(site) {
+async function audit(site, flags = []) {
   const root = new URL(`./fixtures/${site}/`, import.meta.url);
   const server = createServer((req, res) => {
     const file = new URL('.' + (req.url === '/' ? '/index.html' : req.url), root);
@@ -19,7 +19,7 @@ async function audit(site) {
   await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
   const out = mkdtempSync(join(tmpdir(), 'audit-'));
   try {
-    const data = await capture(parseArgs([`http://127.0.0.1:${server.address().port}/`, '--widths', '375,1280', '--out', out]));
+    const data = await capture(parseArgs([`http://127.0.0.1:${server.address().port}/`, '--widths', '375,1280', '--out', out, ...flags]));
     assert.deepEqual(data.failures, []);
     return analyze(data).findings;
   } finally {
@@ -40,6 +40,10 @@ test('finds every planted defect', async () => {
     'html-invalid', 'motion-not-reduced', 'dark-contrast', 'cookies-before-consent', 'text-zoom-overflow',
   ];
   assert.deepEqual(expected.filter((r) => !rules.has(r)), []);
+});
+
+test('reports nothing on a clean page in Firefox and WebKit', async () => {
+  assert.deepEqual((await audit('clean-site', ['--cross-browser'])).map((f) => `${f.browsers} ${f.rule}: ${f.evidence}`), []);
 });
 
 test('reports nothing on a clean page', async () => {
@@ -103,4 +107,39 @@ test('groups repeated findings into one row', () => {
 
 test('estimates run time from pages, widths and browsers', () => {
   assert.equal(estimate(parseArgs(['http://a', 'http://b'])), '2 page(s) x 8 width(s) x 1 browser(s): about 53s to 4 min');
+});
+
+test('cross-browser runs visit fewer widths in the extra browsers', () => {
+  const opts = parseArgs(['http://a', '--cross-browser']);
+  assert.deepEqual(opts.browsers.map((b) => widthsFor(opts, b).length), [8, 3, 3]);
+  assert.match(estimate(opts), /^14 screenshots in chromium, firefox, webkit/);
+});
+
+const target = (selector) => ({ selector, width: 30, height: 30 });
+const run = (page = {}, links = {}) => ({
+  pages: [{ url: 'https://example.com/', status: 200, browser: 'chromium', width: 375, title: 'a', lang: 'en', viewportMeta: 'x', horizontalOverflow: 0,
+    elements: [], overflowing: [], clipped: [], vertical: [], targets: [], images: [], links: [], headings: [{ level: 1 }],
+    duplicateIds: [], missingAnchors: [], placeholderText: [], consoleErrors: [], failedRequests: [], ...page }],
+  urls: ['https://example.com/'], widths: [375], links: { checked: 1, skipped: 0, broken: [], ...links }, failures: [],
+});
+const recheck = (before, after) => markSolved(analyze(after), after, { ...analyze(before), pages: ['https://example.com/'] }).findings;
+
+test('every finding links to where it is', () => {
+  const data = run({ targets: [target('#menu "Menu"')], links: [{ href: 'https://example.com/gone', text: 'Gone', target: '', rel: '' }] },
+    { broken: [{ url: 'https://example.com/gone', status: 404 }] });
+  const link = Object.fromEntries(analyze(data).findings.map((f) => [f.rule, f.link]));
+  assert.equal(link['target-comfort'], 'https://example.com/#menu');
+  assert.equal(link['broken-link'], 'https://example.com/');
+  const axe = { violations: [{ id: 'color-contrast', impact: 'serious', help: 'Contrast', count: 1, nodes: [{ target: '.a', data: { fgColor: '#b8b8b9', bgColor: '#ffffff', contrastRatio: 2 } }] }] };
+  assert.equal(analyze(run({ axe })).findings[0].link, 'https://example.com/');
+});
+
+test('marks a finding solved only when the check was repeated', () => {
+  const before = run({ targets: [target('a')] }, { broken: [{ url: 'https://example.com/x', status: 404 }, { url: 'https://example.com/y', status: 404 }] });
+  const status = (list) => list.map((f) => `${f.rule} ${f.status}${f.notRechecked ? ' not rechecked' : ''}`).sort();
+  assert.deepEqual(status(recheck(before, run({}, { broken: [{ url: 'https://example.com/y', status: 404 }] }))), ['broken-link open', 'broken-link solved', 'target-comfort solved']);
+  assert.deepEqual(status(recheck(before, run({ status: 500 }))).filter((s) => s.startsWith('target')), ['target-comfort open not rechecked']);
+  assert.deepEqual(status(recheck(before, run({ width: 1280 }))).filter((s) => s.startsWith('target')), ['target-comfort open not rechecked']);
+  assert.deepEqual(status(recheck(before, run({ browser: 'firefox' }))).filter((s) => s.startsWith('target')), ['target-comfort open not rechecked']);
+  assert.match(toMarkdown({ ...analyze(before), findings: recheck(before, run()) }, before), /✅ Solved/);
 });

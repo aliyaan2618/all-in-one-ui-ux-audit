@@ -18,6 +18,11 @@ No code or text files are copied from these projects. Their checks and threshold
 
 `--headers` runs [MDN HTTP Observatory](https://github.com/mdn/mdn-http-observatory) (MPL-2.0) with `npx`, and `--external-links` uses [lychee](https://github.com/lycheeverse/lychee) (Apache-2.0 or MIT) if installed.
 
+`report.html` uses these, stored in `skills/all-in-one-ui-ux-audit/scripts/`:
+
+- [Geist](https://github.com/vercel/geist-font) and [Inter](https://github.com/rsms/inter) (numbers only) fonts, SIL Open Font License 1.1. The license texts are in `assets/`.
+- [Material Symbols](https://github.com/google/material-design-icons) icons by Google, Apache-2.0.
+
 Other npm dependencies: [html-validate](https://gitlab.com/html-validate/html-validate) (MIT), [pixelmatch](https://github.com/mapbox/pixelmatch) (ISC), [pngjs](https://github.com/pngjs/pngjs) (MIT).
 
 npm dependencies: [axe-core](https://github.com/dequelabs/axe-core) (MPL-2.0) and [Playwright](https://github.com/microsoft/playwright) (Apache-2.0), installed by the user and not redistributed here.

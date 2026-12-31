@@ -1,5 +1,9 @@
 # All-in-one Website UI/UX Audit
 
+**Stop searching for the best UI/UX audit. Use one that brings them together.**
+
+New audit skills keep appearing, and comparing them to find the best one is tedious. So I merged the useful checks from the ones I found into a single skill. When a better check comes along, I add it here, so you update one plugin instead of evaluating the next tool.
+
 An agent skill that audits a website's UI and UX: responsiveness, color and font consistency, spacing, components, states, user flows, forms, links, content, accessibility and basic SEO metadata. It builds on [web-quality-skills](https://github.com/addyosmani/web-quality-skills) for performance, accessibility, SEO and best practices, and uses [impeccable](https://github.com/pbakaus/impeccable) for a design critique if you have it installed.
 
 A Playwright script measures what can be measured, and the agent judges the rest from screenshots.
@@ -15,7 +19,7 @@ This skill does it in one go. You give it a URL, and one request:
 - measures colors, fonts, spacing, contrast, tap targets, links and metadata
 - checks states, user flows, content, conversion and signs of generic AI design
 - runs web-quality-skills for performance, accessibility, SEO and best practices
-- removes duplicates and false positives, then writes one report with a verdict, evidence and fixes in order of severity
+- removes duplicates and false positives, then writes one report, as Markdown and HTML, with a verdict, evidence, links and fixes in order of severity
 
 You can also ask for one area only, such as fonts or links. See [what it will not do](#what-it-will-not-do) for the limits.
 
@@ -45,7 +49,20 @@ No automatic dependency install. See [Codex setup](docs/codex-setup.md) and [Gem
 
 > Check only fonts and colors on https://example.com. Primary color is #0645ad, font is Inter.
 
-Needs Node 22.22 or later. The first run installs Playwright and Chromium (about 130 MB). Reports go to `audit-report/`.
+> I fixed some of these. Check again and mark what is solved.
+
+Needs Node 22.22 or later. The first run installs Playwright with Chromium, Firefox and WebKit, a few hundred MB in total. Reports go to `audit-report/`.
+
+## The report
+
+- `report.html`: a dashboard. The overview shows the verdict, a map of every test by area and what to fix first. You can filter and search everything. Each finding shows a zoomed screenshot with the problem marked, one line on what is wrong and one on the fix. Open it in any browser.
+- `report.md`: the same report as text, for pull requests and tickets.
+
+Every check that can run must run: the report is refused until each one is done or has a real reason, such as needing a phone or your sign-in. The report ends with one list of all 294 tests: pass, fail with a link to the finding, skipped, or couldn't run with the reason and how to run it.
+
+Every finding links to the place it was found. After you fix things, run the audit again: findings that were rechecked and are gone get a green ✅ Solved mark.
+
+Full audits run in Chromium, Firefox and WebKit, the engine Safari uses. WebKit is close to Safari, but not the same as testing on a Mac or iPhone.
 
 ## All tests
 
@@ -80,7 +97,7 @@ Needs Node 22.22 or later. The first run installs Playwright and Chromium (about
 - **RSP-17** Forced colors: controls and focus rings stay visible.
 - **RSP-18** Long strings: 50+ character words and German-length labels do not break layout.
 - **RSP-19** `dir="rtl"`: layout and directional icons mirror. CJK text has enough line height and a fallback font.
-- **RSP-20** Repeat in Firefox and WebKit: layout, fonts, native date and color inputs, scroll snap and animations behave the same. Real devices are not covered; say so.
+- **RSP-20** Compare Firefox and WebKit with Chromium (`--cross-browser`): layout, fonts, native date and color inputs, scroll snap and animations behave the same. Real Safari and real devices are not covered; say so.
 - **RSP-21** Full-bleed layouts respect notch safe areas (`env(safe-area-inset-*)`); modals use `overscroll-behavior: contain`.
 - **RSP-22** Lists over about 50 items are virtualized or paged; images have width and height.
 
@@ -249,7 +266,7 @@ Needs Node 22.22 or later. The first run installs Playwright and Chromium (about
 <details>
 <summary>Stress (11)</summary>
 
-- **STR-01** Smoke every control: click it and confirm a request or a visible change. Nothing happening is a bug.
+- **STR-01** Smoke every control with `scripts/press.mjs`: press it and confirm a request or a visible change. Nothing happening is a bug.
 - **STR-02** Double click and rapid repeat create one result.
 - **STR-03** Fast typing, blur and quick navigation show no stale data.
 - **STR-04** Slow network: skeletons appear, spinners end, timeouts offer retry.

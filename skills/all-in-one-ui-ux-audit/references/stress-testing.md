@@ -2,7 +2,7 @@
 
 **Every check here is [test-site]: localhost or a test site the user named, with test accounts.** Ask before anything that deletes data.
 
-- **STR-01** Smoke every control: click it and confirm a request or a visible change. Nothing happening is a bug.
+- **STR-01** Smoke every control with `scripts/press.mjs`: press it and confirm a request or a visible change. Nothing happening is a bug.
 - **STR-02** Double click and rapid repeat create one result.
 - **STR-03** Fast typing, blur and quick navigation show no stale data.
 - **STR-04** Slow network: skeletons appear, spinners end, timeouts offer retry.

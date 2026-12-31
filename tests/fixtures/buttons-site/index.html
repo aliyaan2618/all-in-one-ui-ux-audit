@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Buttons</title></head>
+<body>
+<button id="works" onclick="this.textContent += '!'">Works</button>
+<button id="dead">Dead</button>
+<button id="broken" onclick="missing()">Broken</button>
+<button id="saves" onclick="fetch('/save', { method: 'POST' }).catch(() => {}); this.title = 'x'">Saves</button>
+<button id="opens" onclick="document.querySelector('#menu').hidden = false">Opens</button>
+<div id="menu" hidden><button id="inside">Inside menu</button></div>
+<button aria-pressed="true">Already on</button>
+<button>Delete all</button>
+<form action="/post" method="post"><button>Send</button></form>
+</body>
+</html>

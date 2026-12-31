@@ -12,4 +12,6 @@
 - **REG-06** Key element sizes stay within 10%.
 - **REG-07** Load time is not more than 20% slower across three runs.
 
+To mark solved findings in the report, see "Marking what was solved" in `SKILL.md`.
+
 Report new, fixed and unchanged findings separately.

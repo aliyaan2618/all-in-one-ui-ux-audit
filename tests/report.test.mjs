@@ -1,0 +1,83 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { RULES, TESTS, ruleId } from '../skills/all-in-one-ui-ux-audit/scripts/tests.mjs';
+import { CHECKS, check, cropAround, results, toHtml, toMarkdown, unfinished, verdict } from '../skills/all-in-one-ui-ux-audit/scripts/report.mjs';
+
+const finding = (over = {}) => ({ id: '1', severity: 'High', title: 'Menu <b>', evidence: 'a | b', fix: 'Fix it', link: 'https://example.com/#menu', tests: ['A11-02'], ...over });
+const solved = { status: 'solved', solvedBy: 'Tabbed through it again' };
+const checks = (over = {}) => ({ ...Object.fromEntries(Object.keys(CHECKS).map((k) => [k, { status: 'run', detail: 'all pages' }])), ...over });
+const notes = Object.fromEntries(TESTS.filter((t) => !t.scripted).map((t) => [t.id, 'Checked']));
+const report = (over = {}) => ({ findings: [finding()], checks: checks(), results: notes, ...over });
+const measured = (over = {}) => ({ findings: [], notRun: {}, ...over });
+const errors = (over, m = measured()) => check(report(over), undefined, m).join('\n');
+
+test('verdict follows the open findings and the checks', () => {
+  assert.equal(verdict(report()), 'Fail');
+  assert.equal(verdict(report({ findings: [finding(solved)] })), 'Pass');
+  assert.equal(verdict(report({ findings: [finding({ severity: 'Low' })] })), 'Conditional');
+  assert.equal(verdict(report({ findings: [], checks: checks({ buttons: { status: 'not run', blocker: 'unfinished' } }) })), 'Incomplete');
+  assert.equal(verdict(report({ findings: [], checks: checks({ phones: { status: 'not run', blocker: 'device' } }) })), 'Pass');
+});
+
+test('refuses findings without a link, unsafe links, unproven fixes and long text', () => {
+  assert.equal(errors({}), '');
+  assert.match(errors({ findings: [finding({ link: undefined })] }), /needs a link/);
+  assert.match(errors({ findings: [finding({ link: 'javascript:alert(1)' })] }), /must start with http/);
+  assert.match(errors({ findings: [finding({ status: 'solved' })] }), /solvedBy/);
+  assert.match(errors({ findings: [finding({ screenshot: '../secret.png' })] }), /inside the report folder/);
+  assert.match(errors({ findings: [finding({ evidence: 'x'.repeat(161) })] }), /keep it to 160/);
+});
+
+test('every check is accounted for, and only a real blocker may stop one', () => {
+  const { webkit, ...missing } = checks();
+  assert.match(errors({ checks: missing }), /check webkit: missing/);
+  assert.match(errors({ checks: checks({ buttons: { status: 'not run', blocker: 'time', why: 'Too slow', how: 'Run it' } }) }), /blocker must be/);
+  assert.match(errors({ checks: checks({ phones: { status: 'not run', blocker: 'device', why: 'No phone here' } }) }), /how to run it/);
+  assert.deepEqual(unfinished(report({ checks: checks({ speed: { status: 'not run', blocker: 'unfinished' } }) })), ['speed']);
+});
+
+test('both files show status, links and what was not run, and page text stays text', () => {
+  const data = report({ findings: [finding(), finding({ id: '2', ...solved })], checks: checks({ phones: { status: 'not run', blocker: 'device', why: 'No phone here.', how: 'Open it on a phone.' } }) });
+  const md = toMarkdown(data, measured()), html = toHtml(data, '.', measured());
+  assert.match(md, /✅ Solved \| <a id="finding-2"><\/a>2 /);
+  assert.match(md, /⬜ Open \| <a id="finding-1"><\/a>1 /);
+  assert.match(md, /a \\\| b/);
+  assert.match(md, /\(https:\/\/example\.com\/#menu\)/);
+  assert.match(html, /1 of 2 findings solved/);
+  assert.match(html, /href="https:\/\/example\.com\/#menu"/);
+  assert.ok(!html.includes('Menu <b>'));
+  for (const text of [md, html]) for (const part of ['Real phones', 'No phone here.', 'Open it on a phone.']) assert.ok(text.includes(part));
+});
+
+test('the crop holds the marked box and stays inside the image', () => {
+  const [x, y, w, h] = cropAround([[22, 798, 456, 80]], [1440, 900]);
+  assert.ok(x <= 22 && y <= 798 && x + w >= 478 && y + h >= 878 && x >= 0 && y + h <= 900);
+});
+
+test('every script rule has a name in the full list', () => {
+  const source = readFileSync(new URL('../skills/all-in-one-ui-ux-audit/scripts/analyze.mjs', import.meta.url), 'utf8');
+  const used = [...source.matchAll(/add\('([a-z][a-z0-9]*(?:-[a-z0-9]+)+)',/g)].map((m) => m[1]);
+  assert.ok(used.length > 50);
+  assert.deepEqual([...new Set(used)].filter((r) => !RULES[ruleId(r)]), []);
+});
+
+test('the full list gives every test one result and refuses gaps', () => {
+  const rows = results(report({ results: { ...notes, 'CLR-08': { status: 'skipped', why: 'No dark theme.' } } }), measured());
+  assert.equal(rows.length, TESTS.length + Object.keys(CHECKS).length);
+  const by = Object.fromEntries(rows.map((r) => [r.id, r.status]));
+  assert.deepEqual([by['A11-02'], by['CLR-08'], by['RSP-01'], by['overflow-x']], ['fail', 'skipped', 'pass', 'pass']);
+  const { 'RSP-01': gone, ...rest } = notes;
+  assert.match(errors({ results: rest }), /without a result \(1\): RSP-01/);
+  assert.match(errors({}, measured({ findings: [{ rule: 'axe-label', status: 'open' }] })), /explains them: axe/);
+  assert.match(errors({}, measured({ notRun: { 'security-header': 'Not scanned' } })), /without a result \(1\): security-header/);
+  assert.equal(errors({ dropped: [{ test: 'axe', why: 'Hidden preview' }] }, measured({ findings: [{ rule: 'axe-label', status: 'open' }] })), '');
+  assert.match(toHtml(report(), '.', measured()), /href="#finding-1"/);
+  assert.match(toHtml(report(), '.', measured()), /Caught by[\s\S]*href="#test-A11-02"/);
+  assert.match(toMarkdown(report(), measured()), /Focus is not hidden/);
+  const page = toHtml(report(), '.', measured());
+  assert.equal((page.match(/class="row /g) ?? []).length, rows.length);
+  assert.ok(!/(?:src|href)="https?:[^"]*(?:fonts|cdn)/.test(page), 'the page loads nothing from the web');
+  const drawn = new Set([...page.matchAll(/<use href="#(i-\w+)"/g)].map((m) => m[1]));
+  assert.deepEqual([...drawn].filter((id) => !page.includes(`<symbol id="${id}"`)), []);
+});

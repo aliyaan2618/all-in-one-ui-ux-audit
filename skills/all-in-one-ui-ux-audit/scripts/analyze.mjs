@@ -1,11 +1,14 @@
 #!/usr/bin/env node
 // Turn styles.json from capture.mjs into findings. Every rule is measurable; judgment stays with the agent.
+import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const SEVERITY = ['Critical', 'High', 'Medium', 'Low'];
 const GROUP = new Set(['target-size', 'target-comfort', 'tiny-text', 'small-body-text', 'blank-without-rel', 'clipped-text', 'vertical-text', 'broken-image', 'distorted-image', 'no-focus-style', 'no-hover-style', 'html-invalid', 'console-warning', 'heading-skip', 'field-without-label', 'no-autocomplete', 'vague-link-text']);
+// These name one thing each, so each is tracked by itself. All other rules are tracked per page, and stay open until none is left.
+const PER_ITEM = new Set(['broken-link', 'broken-external-link', 'broken-anchor', 'console-error', 'failed-request', 'security-header', 'paste-blocked', 'wrong-input-type']);
 const AXE_SEVERITY = { critical: 'Critical', serious: 'High', moderate: 'Medium', minor: 'Low' };
 
 export const parseColor = (value) => {
@@ -54,10 +57,11 @@ export function analyze(data, config = {}) {
     const found = findings.get(key);
     if (found) {
       if (page?.width && !found.widths.includes(page.width)) found.widths.push(page.width);
+      if (page?.browser && !found.browsers.includes(page.browser)) found.browsers.push(page.browser);
       return;
     }
     findings.set(key, {
-      rule, severity, area, page: page?.url ?? 'site', widths: page?.width ? [page.width] : [],
+      rule, severity, area, page: page?.url ?? 'site', widths: page?.width ? [page.width] : [], browsers: page?.browser ? [page.browser] : [],
       evidence, screenshot: page?.screenshot ?? null, fix,
     });
   };
@@ -171,8 +175,9 @@ export function analyze(data, config = {}) {
   for (const b of data.links.broken) add('broken-link', typeof b.status === 'number' && b.status >= 500 ? 'Critical' : 'High', 'links', `${b.status} ${b.url}`, 'Fix or remove the link.');
 
   // Site-wide consistency, measured on desktop so responsive variants are not counted as drift.
-  const desktop = data.pages.filter((p) => p.width >= 1280);
-  const sample = desktop.length ? desktop.filter((p) => p.width === Math.min(...desktop.map((d) => d.width))) : data.pages;
+  const main = data.pages.filter((p) => p.browser === data.pages[0].browser);
+  const desktop = main.filter((p) => p.width >= 1280);
+  const sample = desktop.length ? desktop.filter((p) => p.width === Math.min(...desktop.map((d) => d.width))) : main;
   const elements = sample.flatMap((p) => p.elements);
   const inferred = {};
 
@@ -228,8 +233,16 @@ export function analyze(data, config = {}) {
     first.count++;
     if (first.examples.length < 3) first.examples.push(f.evidence);
     first.widths = [...new Set([...first.widths, ...f.widths])].sort((a, b) => a - b);
+    first.browsers = [...new Set([...first.browsers, ...f.browsers])];
   }
   for (const f of grouped.values()) if (f.count > 1) f.evidence = `${f.count} places, e.g. ${f.examples.join('; ')}`;
+
+  for (const f of grouped.values()) {
+    const key = `${f.rule}|${f.page}${PER_ITEM.has(f.rule) ? `|${f.evidence}` : ''}`;
+    f.id = createHash('sha1').update(key).digest('hex').slice(0, 8);
+    f.link = linkTo(f, data);
+    f.status = 'open';
+  }
 
   const sorted = [...grouped.values()].sort((a, b) => SEVERITY.indexOf(a.severity) - SEVERITY.indexOf(b.severity));
   const limits = [];
@@ -242,32 +255,86 @@ export function analyze(data, config = {}) {
   if (!data.headers) limits.push('security headers not scanned (use --headers)');
   if (!data.externalLinks) limits.push('external links not checked (use --external-links)');
   else if (data.externalLinks.unverified.length) limits.push(`${data.externalLinks.unverified.length} external link(s) blocked automated checks`);
-  return { limits, findings: sorted, inferred: { ...inferred, used: { primaryColor: !config.primaryColor, fonts: !config.fonts } }, failures: data.failures };
+  // Rules this run could not test, so the report never shows them as passed.
+  const notRun = {};
+  if (!data.headers?.some((h) => h.failed)) notRun['security-header'] = 'Security headers were not scanned';
+  if (!data.externalLinks) notRun['broken-external-link'] = 'External links were not checked';
+  if (!data.pages.some((p) => p.variants?.dark.supported)) notRun['dark-contrast'] = 'No dark theme was found';
+  if (!config.fonts) notRun['off-brand-font'] = 'No brand fonts were given';
+  if (!config.primaryColor) notRun['off-primary-button'] = 'No brand color was given';
+  return { limits, notRun, findings: sorted, inferred: { ...inferred, used: { primaryColor: !config.primaryColor, fonts: !config.fonts } }, failures: data.failures };
+}
+
+// Where to see the problem: the page, at the element when it has an id.
+function linkTo(f, data) {
+  if (f.rule === 'broken-link' || f.rule === 'broken-external-link') {
+    const url = f.evidence.slice(f.evidence.indexOf('http'));
+    return data.pages.find((p) => p.links?.some((l) => l.href.split('#')[0] === url.split('#')[0]))?.url ?? url;
+  }
+  if (f.page === 'site') return data.pages[0]?.url ?? data.urls?.[0] ?? null;
+  const id = f.evidence.match(/(?:^|e\.g\. )#([A-Za-z][\w-]*)/)?.[1];
+  return id && f.rule !== 'broken-anchor' && f.rule !== 'duplicate-id' ? `${f.page.split('#')[0]}#${id}` : f.page;
+}
+
+// Mark what an earlier run found and this one does not. A finding counts as solved only if this run repeated the check:
+// same page, loaded without an error, at the same widths and in the same browsers. Otherwise it stays open.
+export function markSolved(result, data, previous, config = {}) {
+  const now = new Set(result.findings.map((f) => f.id));
+  const loaded = data.pages.filter((p) => !(p.status >= 400));
+  const repeated = (f) => {
+    if (f.rule === 'security-header') return !!data.headers?.some((h) => h.failed && f.evidence.startsWith(`${h.host} `));
+    if (f.rule === 'broken-external-link') return !!data.externalLinks && !data.externalLinks.unverified.some((l) => f.evidence.endsWith(l.url));
+    if (f.page === 'site') return !data.links.skipped && previous.pages.every((url) => loaded.some((p) => p.url === url));
+    const widths = f.widths.length ? f.widths : [null], browsers = f.browsers?.length ? f.browsers : [null];
+    return widths.every((w) => loaded.some((p) => p.url === f.page && (w === null || p.width === w)))
+      && browsers.every((b) => loaded.some((p) => p.url === f.page && (b === null || p.browser === b)));
+  };
+  for (const f of previous.findings) {
+    if (now.has(f.id) || config.ignore?.includes(f.rule)) continue;
+    const solved = repeated(f);
+    result.findings.push({ ...f, status: solved || f.status === 'solved' ? 'solved' : 'open', ...(solved || f.status === 'solved' ? {} : { notRechecked: true }) });
+  }
+  return result;
 }
 
 export function toMarkdown(result, data) {
   const cell = (s) => String(s).replace(/\|/g, '\\|').replace(/\s+/g, ' ');
-  const counts = SEVERITY.map((s) => `${s}: ${result.findings.filter((f) => f.severity === s).length}`).join(', ');
-  const rows = result.findings.map((f) => `| ${f.severity} | ${f.area} | ${f.rule} | ${cell(f.page)} | ${f.widths.join(', ') || '-'} | ${cell(f.evidence)} | ${f.screenshot ?? '-'} | ${cell(f.fix)} |`);
+  const counts = SEVERITY.map((s) => `${s}: ${result.findings.filter((f) => f.severity === s && f.status !== 'solved').length}`).join(', ');
+  const solved = result.findings.filter((f) => f.status === 'solved').length;
+  const state = (f) => (f.status === 'solved' ? '✅ Solved' : f.notRechecked ? '⬜ Open (not rechecked)' : '⬜ Open');
+  const rows = result.findings.map((f) => `| ${state(f)} | ${f.id} | ${f.severity} | ${f.area} | ${f.rule} | ${cell(f.page)} | ${f.widths.join(', ') || '-'} | ${f.browsers?.join(', ') || '-'} | ${cell(f.evidence)} | ${f.link ? `[open](${f.link})` : '-'} | ${f.screenshot ? `[${f.screenshot.split('/').pop()}](${f.screenshot})` : '-'} | ${cell(f.fix)} |`);
   return [
-    '# Measured findings', '', counts, '',
+    '# Measured findings', '', `Open: ${counts}. Solved: ${solved}.`, '',
     `Pages: ${data.urls.length}. Widths: ${data.widths.join(', ')}. Links checked: ${data.links.checked} (${data.links.skipped} skipped).`,
     result.inferred.used.fonts ? `Fonts were inferred from the site: ${result.inferred.fonts.join(', ')}.` : '',
     result.inferred.used.primaryColor ? `Primary color was inferred: ${result.inferred.primaryColor}.` : '', '',
-    '| Severity | Area | Rule | Page | Widths | Evidence | Screenshot | Suggested fix |', '|---|---|---|---|---|---|---|---|', ...rows, '',
+    '| Status | Id | Severity | Area | Rule | Page | Widths | Browsers | Evidence | Link | Screenshot | Suggested fix |', '|---|---|---|---|---|---|---|---|---|---|---|---|', ...rows, '',
     ...(result.limits.length ? ['## Limits of this run', '', ...result.limits.map((l) => `- ${l}`), ''] : []),
     ...(data.failures.length ? ['## Not captured', '', ...data.failures.map((f) => `- ${f.browser} ${f.width} ${f.url}: ${f.error}`), ''] : []),
   ].join('\n');
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  const [dir, flag, file] = process.argv.slice(2);
-  if (!dir || (flag && (flag !== '--config' || !file))) {
-    console.error('usage: analyze.mjs <capture-dir> [--config audit.config.json]');
+  const [dir, ...rest] = process.argv.slice(2);
+  const options = {};
+  let bad = !dir || rest.length % 2 === 1;
+  for (let i = 0; i < rest.length; i += 2) { if (['--config', '--previous'].includes(rest[i])) options[rest[i]] = rest[i + 1]; else bad = true; }
+  if (bad) {
+    console.error('usage: analyze.mjs <capture-dir> [--config audit.config.json] [--previous <older-capture-dir>]');
     process.exit(2);
   }
   const data = JSON.parse(readFileSync(join(dir, 'styles.json'), 'utf8'));
-  const result = analyze(data, file ? JSON.parse(readFileSync(file, 'utf8')) : {});
+  const config = options['--config'] ? JSON.parse(readFileSync(options['--config'], 'utf8')) : {};
+  const result = analyze(data, config);
+  result.pages = [...new Set(data.pages.map((p) => p.url))];
+  if (options['--previous']) {
+    const previous = JSON.parse(readFileSync(join(options['--previous'], 'findings.json'), 'utf8'));
+    if (previous.findings.some((f) => !f.id) || !previous.pages) {
+      console.error('The older findings.json has no ids. Run analyze.mjs on that folder first, then try again.');
+      process.exit(1);
+    }
+    markSolved(result, data, previous, config);
+  }
   writeFileSync(join(dir, 'findings.json'), JSON.stringify(result, null, 2));
   writeFileSync(join(dir, 'findings.md'), toMarkdown(result, data));
   console.log(join(dir, 'findings.md'));

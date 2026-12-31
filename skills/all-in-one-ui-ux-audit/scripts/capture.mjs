@@ -12,17 +12,30 @@ const run = promisify(execFile);
 
 const require = createRequire(import.meta.url);
 export const WIDTHS = [320, 375, 768, 1024, 1280, 1440, 1920, 2560];
+// A second engine mostly shows layout, font and script differences, so three widths are enough.
+const CROSS_WIDTHS = [375, 768, 1440];
 const UNSAFE_LINK = /log-?out|sign-?out|delete|remove|unsubscribe|cancel/i;
 
 const duration = (seconds) => (seconds < 90 ? `${Math.max(1, Math.round(seconds))}s` : `${Math.round(seconds / 60)} min`);
 
+// With --cross-browser the first browser visits every width and the others visit CROSS_WIDTHS.
+export const widthsFor = (opts, name) => {
+  if (!opts.crossBrowser || name === opts.browsers[0] || opts.widths.length <= CROSS_WIDTHS.length) return opts.widths;
+  const some = opts.widths.filter((w) => CROSS_WIDTHS.includes(w));
+  return some.length ? some : opts.widths.slice(0, CROSS_WIDTHS.length);
+};
+const countShots = (opts) => opts.browsers.reduce((n, name) => n + opts.urls.length * widthsFor(opts, name).length, 0);
+
 // A range from a fast local site to a slow live one. The agent's review time comes on top.
 export function estimate(opts) {
-  const shots = opts.urls.length * opts.widths.length * opts.browsers.length;
+  const shots = countShots(opts);
   let low = shots * 3 + 5, high = shots * 10 + 60;
   if (opts.externalLinks) { low += 10; high += 120; }
   if (opts.headers) { low += 20; high += 90; }
-  return `${opts.urls.length} page(s) x ${opts.widths.length} width(s) x ${opts.browsers.length} browser(s): about ${duration(low)} to ${duration(high)}`;
+  const size = opts.crossBrowser
+    ? `${shots} screenshots in ${opts.browsers.join(', ')}`
+    : `${opts.urls.length} page(s) x ${opts.widths.length} width(s) x ${opts.browsers.length} browser(s)`;
+  return `${size}: about ${duration(low)} to ${duration(high)}`;
 }
 
 export function parseArgs(argv) {
@@ -37,6 +50,7 @@ export function parseArgs(argv) {
     else if (a === '--out') opts.out = next();
     else if (a === '--widths') opts.widths = next().split(',').map(Number);
     else if (a === '--browsers') opts.browsers = next().split(',');
+    else if (a === '--cross-browser') { opts.crossBrowser = true; opts.browsers = ['chromium', 'firefox', 'webkit']; }
     else if (a === '--color-scheme') opts.colorScheme = next();
     else if (a === '--max-links') opts.maxLinks = Number(next());
     else if (a === '--storage-state') opts.storageState = next();
@@ -223,8 +237,20 @@ async function noHoverChange(page) {
   return { flat, total: buttons.length, tested: Math.min(buttons.length, 40) };
 }
 
+// Firefox and WebKit leave lazy images blank in a full-page screenshot until they have been scrolled to.
+async function loadLazyImages(page) {
+  await page.evaluate(async () => {
+    const step = window.innerHeight, end = Math.min(document.documentElement.scrollHeight, step * 40);
+    for (let y = 0; y < end; y += step) { window.scrollTo({ top: y, behavior: 'instant' }); await new Promise((ok) => setTimeout(ok, 50)); }
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    await new Promise((ok) => setTimeout(ok, 300));
+  });
+}
+
 // Lab values from one load, not field data.
 const vitalsScript = () => {
+  // Firefox and Safari lack one or both entry types, and log a warning when asked for them.
+  if (!['largest-contentful-paint', 'layout-shift'].every((t) => PerformanceObserver.supportedEntryTypes?.includes(t))) { window.__vitals = null; return; }
   window.__vitals = { lcp: 0, cls: 0 };
   try {
     new PerformanceObserver((list) => { for (const e of list.getEntries()) window.__vitals.lcp = e.startTime; })
@@ -380,7 +406,7 @@ export async function capture(opts) {
   mkdirSync(join(opts.out, 'screenshots'), { recursive: true });
   const pages = [], failures = [];
   console.error(`estimate: ${estimate(opts)}`);
-  const started = Date.now(), total = opts.urls.length * opts.widths.length * opts.browsers.length;
+  const started = Date.now(), total = countShots(opts);
   let done = 0;
   const left = () => (++done < total ? ` (${done}/${total}, about ${duration(((Date.now() - started) / done / 1000) * (total - done))} left)` : ` (${done}/${total})`);
   let links = { checked: 0, skipped: 0, broken: [] };
@@ -408,7 +434,8 @@ export async function capture(opts) {
       return context;
     };
     for (const [index, url] of opts.urls.entries()) {
-      for (const width of opts.widths) {
+      const widths = widthsFor(opts, name);
+      for (const width of widths) {
         const context = await newContext(width);
         const page = await context.newPage();
         const consoleErrors = [], failedRequests = [], thirdParty = new Set();
@@ -426,10 +453,12 @@ export async function capture(opts) {
           const cookies = (await context.cookies()).map((c) => ({ name: c.name, domain: c.domain }));
           const vitals = await page.evaluate(() => window.__vitals);
           const screenshot = join('screenshots', `${name}-p${index + 1}-${width}.png`);
+          await loadLazyImages(page);
           await page.screenshot({ path: join(opts.out, screenshot), fullPage: true, animations: 'disabled' });
           const record = { url, width, browser: name, status: response?.status() ?? null, robotsHeader: response?.headers()['x-robots-tag'] ?? '', screenshot, consoleErrors, failedRequests, thirdParty: [...thirdParty], cookies, vitals, ...data };
-          // One width is enough for checks that do not depend on layout.
-          if (width === (opts.widths.find((w) => w >= 1280) ?? opts.widths.at(-1))) {
+          // One width in one browser is enough for checks that do not depend on layout. Safari also skips links when
+          // tabbing by default, so a keyboard pass there would report false problems.
+          if (name === opts.browsers[0] && width === (opts.widths.find((w) => w >= 1280) ?? opts.widths.at(-1))) {
             record.axe = await runAxe(page);
             record.hover = await noHoverChange(page);
             record.keyboard = await keyboardPass(page);
@@ -470,13 +499,15 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   try {
     opts = parseArgs(process.argv.slice(2));
   } catch (e) {
-    console.error(`${e.message}\nusage: capture.mjs <url...> [--config f] [--out dir] [--widths 320,1440] [--browsers chromium,firefox,webkit] [--color-scheme dark] [--max-links n] [--storage-state f] [--external-links] [--headers] [--estimate]`);
+    console.error(`${e.message}\nusage: capture.mjs <url...> [--config f] [--out dir] [--widths 320,1440] [--browsers chromium,firefox,webkit] [--cross-browser] [--color-scheme dark] [--max-links n] [--storage-state f] [--external-links] [--headers] [--estimate]`);
     process.exit(2);
   }
   if (opts.estimate) {
     console.log(estimate(opts));
     process.exit(0);
   }
+  // Playwright closes the browser on these signals; without this, the rest of the run would be saved as failures.
+  for (const [signal, code] of [['SIGINT', 130], ['SIGTERM', 143]]) process.once(signal, () => process.exit(code));
   const result = await capture(opts);
   console.log(opts.out);
   process.exit(result.failures.length ? 1 : 0);

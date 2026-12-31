@@ -20,7 +20,7 @@ This is the only place numbers are defined.
 | Gap between targets | | under 8px |
 | Animation duration | | over 500ms for UI feedback |
 
-Widths: 320, 375, 768, 1024, 1280, 1440, 1920, 2560. Standard: WCAG 2.2 AA.
+Widths: 320, 375, 768, 1024, 1280, 1440, 1920, 2560. In Firefox and WebKit: 375, 768, 1440. Standard: WCAG 2.2 AA.
 
 | Severity | Meaning |
 |---|---|

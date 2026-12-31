@@ -3,13 +3,13 @@
 ```mermaid
 flowchart TD
  A[1 Scope: URL and area] --> B[2 Find pages, one per template]
- B --> C[3 capture.mjs: screenshots, styles, axe, keyboard, hover, links]
+ B --> C[3 capture.mjs in Chromium, Firefox and WebKit: screenshots, styles, axe, keyboard, hover, links]
  C --> D[4 analyze.mjs: measured findings]
  D --> E[5 Agent confirms on screenshots, drops false positives]
- E --> F[6 Agent checks from reference files]
+ E --> F[6 Agent checks from reference files; press.mjs presses every button on a test site]
  F --> G[7 web-quality-audit: performance, accessibility, SEO, best practices]
  G --> K[8 AI tells, plus impeccable critique if installed]
- K --> H[9 One report and verdict]
+ K --> H[9 report.mjs: verdict, report.md and report.html]
  H --> I{Fix requested?}
  I -- yes --> C
  I -- no --> J[Done]
@@ -44,7 +44,7 @@ Stress tests and anything that submits or changes data run only on localhost or 
 - **RSP-17** Forced colors: controls and focus rings stay visible.
 - **RSP-18** Long strings: 50+ character words and German-length labels do not break layout.
 - **RSP-19** `dir="rtl"`: layout and directional icons mirror. CJK text has enough line height and a fallback font.
-- **RSP-20** Repeat in Firefox and WebKit: layout, fonts, native date and color inputs, scroll snap and animations behave the same. Real devices are not covered; say so.
+- **RSP-20** Compare Firefox and WebKit with Chromium (`--cross-browser`): layout, fonts, native date and color inputs, scroll snap and animations behave the same. Real Safari and real devices are not covered; say so.
 - **RSP-21** Full-bleed layouts respect notch safe areas (`env(safe-area-inset-*)`); modals use `overscroll-behavior: contain`.
 - **RSP-22** Lists over about 50 items are virtualized or paged; images have width and height.
 
@@ -183,7 +183,7 @@ Stress tests and anything that submits or changes data run only on localhost or 
 
 ### Stress (11)
 
-- **STR-01** Smoke every control: click it and confirm a request or a visible change. Nothing happening is a bug.
+- **STR-01** Smoke every control with `scripts/press.mjs`: press it and confirm a request or a visible change. Nothing happening is a bug.
 - **STR-02** Double click and rapid repeat create one result.
 - **STR-03** Fast typing, blur and quick navigation show no stale data.
 - **STR-04** Slow network: skeletons appear, spinners end, timeouts offer retry.

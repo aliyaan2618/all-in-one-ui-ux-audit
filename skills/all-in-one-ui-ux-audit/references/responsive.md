@@ -25,4 +25,4 @@ Check in screenshots or a browser:
 - **RSP-19** `dir="rtl"`: layout and directional icons mirror. CJK text has enough line height and a fallback font.
 - **RSP-21** Full-bleed layouts respect notch safe areas (`env(safe-area-inset-*)`); modals use `overscroll-behavior: contain`.
 - **RSP-22** Lists over about 50 items are virtualized or paged; images have width and height.
-- **RSP-20** Repeat in Firefox and WebKit: layout, fonts, native date and color inputs, scroll snap and animations behave the same. Real devices are not covered; say so.
+- **RSP-20** Compare Firefox and WebKit with Chromium (`--cross-browser`): layout, fonts, native date and color inputs, scroll snap and animations behave the same. Real Safari and real devices are not covered; say so.
