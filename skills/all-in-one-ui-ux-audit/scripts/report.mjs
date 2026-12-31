@@ -4,6 +4,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, isAbsolute } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { cropAround, render } from './html.mjs';
+import { starter } from './start.mjs';
 import { TESTS, ruleId } from './tests.mjs';
 
 export { cropAround };
@@ -65,7 +66,12 @@ export function verdict(report) {
 // One result for every test. A test run is "done", not "passed": what it found shows in the tests below it.
 // Failures come from the findings, script rules from findings.json, and the rest from report.json.
 export function results(report, measured) {
-  const given = (id) => report.results?.[id] ?? report.results?.[id.split('-')[0]];
+  // A key can name one test, several ("SCN-05, SCN-06") or an area ("REG"). A leftover "todo" gives way to the others.
+  const groups = Object.entries(report.results ?? {}).filter(([k]) => k.includes(','));
+  const given = (id) => {
+    const own = report.results?.[id];
+    return own && own.status !== 'todo' ? own : groups.find(([k]) => k.split(',').some((one) => one.trim() === id))?.[1] ?? report.results?.[id.split('-')[0]] ?? own;
+  };
   const fired = new Set(list(measured?.findings).filter((f) => f.status !== 'solved').map((f) => ruleId(f.rule)));
   const rows = TESTS.map((t) => {
     const found = report.findings.filter((f) => list(f.tests).includes(t.id));
@@ -73,7 +79,7 @@ export function results(report, measured) {
     if (open.length) return { ...t, status: 'fail', found: open };
     if (found.length) return { ...t, status: 'pass', note: 'Solved', found };
     const g = given(t.id);
-    if (g && typeof g === 'object') return { ...t, ...g };
+    if (g && typeof g === 'object') return { ...t, ...g, status: g.status === 'todo' ? 'missing' : g.status };
     const alarm = list(report.dropped).find((d) => d.test === t.id);
     if (alarm) return { ...t, status: 'pass', note: `False alarm: ${alarm.why}` };
     if (typeof g === 'string') return { ...t, status: 'pass', note: g };
@@ -96,6 +102,7 @@ export function check(report, dir, measured) {
   for (const s of list(report.summary)) short('summary', 'summary', s);
   for (const [i, f] of report.findings.entries()) {
     const name = `finding ${f.id ?? i + 1}`;
+    if (f.draft) { errors.push(`${name}: still a draft (${f.title}). Confirm it, write a plain title and remove "draft" and "also", or move it to "dropped"`); ids.add(String(f.id)); continue; }
     if (!f.id) errors.push(`${name}: needs an id`);
     else if (ids.has(String(f.id))) errors.push(`${name}: id is used twice`);
     ids.add(String(f.id));
@@ -134,8 +141,10 @@ export function check(report, dir, measured) {
   }
   for (const d of list(report.dropped)) { if (!known.has(d.test)) errors.push(`dropped: there is no test "${d.test}"`); if (!d.why) errors.push(`dropped ${d.test}: needs "why"`); short(`dropped ${d.test}`, 'note', d.why); }
   for (const [id, g] of Object.entries(report.results ?? {})) {
-    if (!known.has(id) && !(areas.has(id) && typeof g === 'object')) { errors.push(`results: there is no test "${id}"`); continue; }
+    const group = id.includes(',') ? id.split(',').every((one) => known.has(one.trim())) : areas.has(id);
+    if (!known.has(id) && !(group && typeof g === 'object')) { errors.push(`results: there is no test "${id}"`); continue; }
     if (typeof g === 'string') { if (!g.trim()) errors.push(`result ${id}: say how it was checked`); short(`result ${id}`, 'note', g); continue; }
+    if (g.status === 'todo') continue;
     if (!['skipped', 'not run'].includes(g.status)) errors.push(`result ${id}: status must be skipped or not run. A pass is a short text, a failure is a finding`);
     if (!g.why) errors.push(`result ${id}: needs "why"`);
     if (g.status === 'not run' && (!BLOCKERS[g.blocker] || !g.how)) errors.push(`result ${id}: needs "blocker" and "how"`);
@@ -189,9 +198,17 @@ export function toHtml(r, dir = '.', measured) {
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const [dir, flag] = process.argv.slice(2);
-  if (!dir || (flag && flag !== '--unfinished')) {
-    console.error('usage: report.mjs <report-dir> [--unfinished]   (reads report.json, writes report.md and report.html)');
+  if (!dir || (flag && !['--unfinished', '--start'].includes(flag))) {
+    console.error('usage: report.mjs <report-dir> --start          (writes a first report.json from the measurements)\n       report.mjs <report-dir> [--unfinished]   (reads report.json, writes report.md and report.html)');
     process.exit(2);
+  }
+  if (flag === '--start') {
+    const target = join(dir, 'report.json');
+    if (existsSync(target)) { console.error(`${target} exists already. Edit it, or delete it to start over.`); process.exit(1); }
+    const first = starter(dir);
+    writeFileSync(target, JSON.stringify(first, null, 2));
+    console.log(`${target}: ${first.findings.length} draft findings, ${Object.values(first.results).filter((r) => r.status === 'todo').length} tests and ${Object.values(first.checks).filter((c) => c.blocker === 'unfinished').length} test runs to fill in`);
+    process.exit(0);
   }
   const report = JSON.parse(readFileSync(join(dir, 'report.json'), 'utf8'));
   const file = join(dir, 'findings.json'), measured = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null;

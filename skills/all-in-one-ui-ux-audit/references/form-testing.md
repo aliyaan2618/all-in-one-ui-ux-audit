@@ -4,6 +4,16 @@ Script rules: `paste-blocked`, `field-without-label`, `wrong-input-type`, `no-au
 
 When a form would reach a real service, do not skip it. Intercept its request in Playwright (`page.route`) and answer with a test success, a 500 and a slow reply. That covers FRM-05 to FRM-11 without sending anything. Only the real delivery then needs the user's OK.
 
+```js
+let reply = { status: 200, body: { success: true } }, sent = 0; // match the shape the page expects
+await page.route('**/api/newsletter', async (route) => {
+  sent++;
+  await new Promise((ok) => setTimeout(ok, 1500)); // slow enough to see the loading state
+  await route.fulfill({ status: reply.status, contentType: 'application/json', body: JSON.stringify(reply.body) });
+});
+// Then: submit empty, invalid, valid, twice quickly; set reply.status to 500 and 429 and submit again.
+```
+
 - **FRM-01** Every field has a visible label; the placeholder is not the label.
 - **FRM-02** Required fields and formats are explained before typing.
 - **FRM-03** Correct `type`, `inputmode` and `autocomplete`; 16px text so phones do not zoom.

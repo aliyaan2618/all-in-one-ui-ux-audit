@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { starter } from '../skills/all-in-one-ui-ux-audit/scripts/start.mjs';
 import { RULES, TESTS, ruleId } from '../skills/all-in-one-ui-ux-audit/scripts/tests.mjs';
 import { CHECKS, check, cropAround, results, toHtml, toMarkdown, unfinished, verdict } from '../skills/all-in-one-ui-ux-audit/scripts/report.mjs';
 
@@ -80,4 +84,26 @@ test('the full list gives every test one result and refuses gaps', () => {
   assert.ok(!/(?:src|href)="https?:[^"]*(?:fonts|cdn)/.test(page), 'the page loads nothing from the web');
   const drawn = new Set([...page.matchAll(/<use href="#(i-\w+)"/g)].map((m) => m[1]));
   assert.deepEqual([...drawn].filter((id) => !page.includes(`<symbol id="${id}"`)), []);
+});
+
+test('the starter lists every test, keeps drafts and gaps from passing, and invents no results', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'start-'));
+  const page = { url: 'http://localhost:3000/a.html', width: 1280, browser: 'chromium' };
+  const row = { rule: 'axe-label', severity: 'High', page: page.url, widths: [1280], browsers: ['chromium'], evidence: 'x'.repeat(300), fix: 'Label it', link: page.url, screenshot: null, status: 'open' };
+  const found = { findings: [row, { ...row, rule: 'axe-image-alt' }], notRun: { 'dark-contrast': 'No dark theme', 'broken-external-link': 'Not checked' } };
+  writeFileSync(join(dir, 'styles.json'), JSON.stringify({ capturedAt: '2026-01-31T00:00:00Z', pages: [page], links: { checked: 3, skipped: 0 }, externalLinks: null, headers: null }));
+  writeFileSync(join(dir, 'findings.json'), JSON.stringify(found));
+  try {
+    const first = starter(dir);
+    assert.equal(first.findings.length, 1);
+    assert.equal(first.findings[0].also.length, 1);
+    assert.ok(Object.values(first.results).every((r) => typeof r === 'object'), 'no test is passed in advance');
+    const problems = check(first, dir, found).join('\n');
+    assert.match(problems, /finding 1: still a draft/);
+    assert.match(problems, /without a result \(\d+\): .*RSP-01/);
+    assert.ok(!/there is no test|is \d+ characters/.test(problems), problems);
+    assert.ok(unfinished(first).includes('speed') && unfinished(first).includes('firefox'));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

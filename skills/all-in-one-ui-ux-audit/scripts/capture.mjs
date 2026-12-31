@@ -38,6 +38,21 @@ export function estimate(opts) {
   return `${size}: about ${duration(low)} to ${duration(high)}`;
 }
 
+// What the user is told before an audit starts. A full audit is a --cross-browser run plus the button, speed and judged checks.
+export function plan(opts) {
+  const pages = opts.urls.length, shots = countShots(opts);
+  const parts = [['Screenshots and measurements', (shots * 3 + 5) / 60, (shots * 30 + 180) / 60]];
+  if (opts.crossBrowser) parts.push(['Pressing every button in 3 browsers', pages * 2, pages * 5], ['Speed, forms, design review and report', 15 + pages * 5, 30 + pages * 10]);
+  const total = (i) => parts.reduce((n, p) => n + p[i], 0);
+  const span = (low, high) => { const [a, b] = [low, high].map((n) => Math.max(1, Math.round(n))); return a === b ? `about ${a} min` : `about ${a} to ${b} min`; };
+  return [
+    `- Pages: ${pages}`,
+    ...opts.urls.slice(0, 10).map((u) => `  - ${u}`), ...(pages > 10 ? [`  - and ${pages - 10} more`] : []),
+    `- Screenshots: ${shots} (${opts.browsers.map((name) => `${widthsFor(opts, name).length} widths in ${name}`).join(', ')})`,
+    `- Time: ${span(total(1), total(2))}`, ...parts.map(([name, low, high]) => `  - ${name}: ${span(low, high)}`),
+  ].join('\n');
+}
+
 export function parseArgs(argv) {
   const opts = { urls: [], browsers: ['chromium'], maxLinks: 200 };
   for (let i = 0; i < argv.length; i++) {
@@ -192,7 +207,7 @@ const focusStyle = (el) => {
   return [s.outlineStyle, s.outlineWidth, s.outlineColor, s.boxShadow, s.borderColor, s.backgroundColor, s.color, s.textDecorationLine].join('|');
 };
 
-async function keyboardPass(page, max = 150) {
+async function keyboardPass(page, max = 400) {
   const noFocusStyle = [];
   let previous, repeats = 0, trap = null, stops = 0, wrapped = false;
   const seen = new Set();
@@ -228,10 +243,16 @@ async function noHoverChange(page) {
   for (const button of buttons.slice(0, 40)) {
     try {
       await page.mouse.move(0, 0);
-      const before = await button.evaluate(focusStyle);
+      // A selected tab or open panel need not react. A change in the icon inside, or the row or card around it, counts.
+      if (await button.evaluate((el) => ['aria-pressed', 'aria-selected', 'aria-current', 'aria-expanded'].some((a) => !['false', null].includes(el.getAttribute(a))))) continue;
+      const look = () => button.evaluate((el, fn) => {
+        const read = new Function(`return (${fn})`)();
+        return [el, ...[...el.children].slice(0, 4), el.parentElement, el.closest('tr, li, article')].filter(Boolean).map(read).join('~');
+      }, focusStyle.toString());
+      const before = await look();
       await button.hover({ timeout: 1000 });
       await page.waitForTimeout(350);
-      if ((await button.evaluate(focusStyle)) === before) flat.push((await button.innerText()).trim().slice(0, 40) || 'icon button');
+      if ((await look()) === before) flat.push((await button.innerText()).trim().slice(0, 40) || 'icon button');
     } catch { /* covered or moving: not measurable, so not reported */ }
   }
   return { flat, total: buttons.length, tested: Math.min(buttons.length, 40) };
@@ -349,6 +370,9 @@ async function checkExternalLinks(context, pages, max) {
   return { checked: urls.length, tool: lychee ? 'lychee' : 'fetch', broken: results.filter((r) => !blocked(r)), unverified: results.filter(blocked) };
 }
 
+// example.com for static.example.com, and example.co.uk for www.example.co.uk.
+export const baseDomain = (host) => { const p = host.split('.'); return /^[\d.]+$|:/.test(host) ? host : p.slice(p.at(-1).length === 2 && p.at(-2)?.length <= 3 ? -3 : -2).join('.'); };
+
 async function runAxe(page) {
   const source = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
   await page.evaluate(source);
@@ -365,16 +389,16 @@ async function checkLinks(context, pages, max) {
   const origins = new Set(pages.map((p) => new URL(p.url).origin));
   const urls = [...new Set(pages.flatMap((p) => p.links ?? []).map((l) => l.href.split('#')[0]))]
     .filter((u) => /^https?:/.test(u) && origins.has(new URL(u).origin) && !UNSAFE_LINK.test(u));
-  const broken = [];
+  const broken = [], unverified = [];
+  // Slow development servers often need a second try, so no answer is "unverified", not "broken".
+  const get = (url, timeout) => context.request.get(url, { timeout }).then((r) => r.status(), () => 0);
   for (const url of urls.slice(0, max)) {
-    try {
-      const res = await context.request.get(url, { timeout: 15000 });
-      if (res.status() >= 400) broken.push({ url, status: res.status() });
-    } catch (e) {
-      broken.push({ url, status: e.message.split('\n')[0] });
-    }
+    const status = (await get(url, 15000)) || (await get(url, 45000));
+    if (!status) unverified.push({ url });
+    else if (status >= 400) broken.push({ url, status });
+    if (unverified.length === 5 && !broken.length && unverified.length === urls.indexOf(url) + 1) break; // the server is not answering at all
   }
-  return { checked: Math.min(urls.length, max), skipped: Math.max(0, urls.length - max), broken };
+  return { checked: Math.min(urls.length, max), skipped: Math.max(0, urls.length - max), broken, unverified };
 }
 
 // robots.txt, sitemap and the default favicon, once per origin.
@@ -409,7 +433,7 @@ export async function capture(opts) {
   const started = Date.now(), total = countShots(opts);
   let done = 0;
   const left = () => (++done < total ? ` (${done}/${total}, about ${duration(((Date.now() - started) / done / 1000) * (total - done))} left)` : ` (${done}/${total})`);
-  let links = { checked: 0, skipped: 0, broken: [] };
+  let links = { checked: 0, skipped: 0, broken: [], unverified: [] };
   let sites = [], externalLinks = null;
 
   for (const name of opts.browsers) {
@@ -449,13 +473,15 @@ export async function capture(opts) {
           await page.evaluate(() => document.fonts.ready.then(() => true));
           await page.waitForTimeout(500);
           const data = await page.evaluate(inspect);
+          // The site's other hosts are its own, also when a local build names the live site as canonical.
+          const own = new Set([url, ...data.seo.canonicals].map((u) => baseDomain(new URL(u).hostname)));
           // Nothing has been clicked, so these exist before any consent choice.
           const cookies = (await context.cookies()).map((c) => ({ name: c.name, domain: c.domain }));
           const vitals = await page.evaluate(() => window.__vitals);
           const screenshot = join('screenshots', `${name}-p${index + 1}-${width}.png`);
           await loadLazyImages(page);
           await page.screenshot({ path: join(opts.out, screenshot), fullPage: true, animations: 'disabled' });
-          const record = { url, width, browser: name, status: response?.status() ?? null, robotsHeader: response?.headers()['x-robots-tag'] ?? '', screenshot, consoleErrors, failedRequests, thirdParty: [...thirdParty], cookies, vitals, ...data };
+          const record = { url, width, browser: name, status: response?.status() ?? null, robotsHeader: response?.headers()['x-robots-tag'] ?? '', screenshot, consoleErrors, failedRequests, thirdParty: [...thirdParty].filter((h) => !own.has(baseDomain(h))), cookies, vitals, ...data };
           // One width in one browser is enough for checks that do not depend on layout. Safari also skips links when
           // tabbing by default, so a keyboard pass there would report false problems.
           if (name === opts.browsers[0] && width === (opts.widths.find((w) => w >= 1280) ?? opts.widths.at(-1))) {
@@ -503,7 +529,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     process.exit(2);
   }
   if (opts.estimate) {
-    console.log(estimate(opts));
+    console.log(plan(opts));
     process.exit(0);
   }
   // Playwright closes the browser on these signals; without this, the rest of the run would be saved as failures.

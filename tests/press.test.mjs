@@ -21,7 +21,7 @@ test('presses every button in three browsers and sends no data', async () => {
       assert.equal(by.Dead.result, 'nothing happened', r.browser);
       assert.match(by.Broken.result, /^error/, r.browser);
       assert.match(by.Saves.blocked, /^POST/, r.browser);
-      assert.equal(by['Inside menu'].result, 'nothing happened', r.browser);
+      assert.match(by['Inside menu'].result, /^nothing happened \(only visible after/, r.browser);
       assert.equal(by['Already on'].result, 'ok', r.browser);
       assert.deepEqual(r.skipped.map((s) => s.label), ['Delete all', 'Send'], r.browser);
     }

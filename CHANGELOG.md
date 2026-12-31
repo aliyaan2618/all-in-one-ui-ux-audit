@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Every audit starts by telling the user, in bullets, how many pages it tests and how long it takes.
+- `report.mjs --start` pre-fills the report with every test, the measured results and draft findings.
+- `modes.mjs` checks print, forced colors, 200% text, right-to-left, landscape, blocked storage and hidden focus.
+- Fewer false alarms: slow links are "unverified", selected buttons and highlighted rows count as reacting to hover, a site's own hosts are not third parties, and buttons are pressed again on a fresh page before they are reported.
+- Clearer steps from a first-time run: build first, character limits, severity, and what to do when nobody can answer.
+- Slim scrollbars in the dashboard.
+- A dashboard address such as `#findings` opens at the top of the page.
+
 ## 0.1.4
 
 - `report.html`, a dashboard with an overview, findings and all tests, next to `report.md`, both written by `report.mjs` from `report.json`.

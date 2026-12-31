@@ -25,6 +25,6 @@ Widths: 320, 375, 768, 1024, 1280, 1440, 1920, 2560. In Firefox and WebKit: 375,
 | Severity | Meaning |
 |---|---|
 | Critical | A task cannot be completed, data is lost, or focus is trapped |
-| High | Visibly broken, content hidden, or a WCAG AA failure |
+| High | Visibly broken, content hidden, or a WCAG AA failure that gets in someone's way |
 | Medium | Inconsistent or confusing but usable |
 | Low | Polish |

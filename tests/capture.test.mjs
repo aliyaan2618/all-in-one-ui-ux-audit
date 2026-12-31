@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, existsSync, writeFileSync } from 'no
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { capture, estimate, parseArgs, widthsFor } from '../skills/all-in-one-ui-ux-audit/scripts/capture.mjs';
+import { capture, estimate, parseArgs, plan, widthsFor } from '../skills/all-in-one-ui-ux-audit/scripts/capture.mjs';
 import { compareImages } from '../skills/all-in-one-ui-ux-audit/scripts/compare.mjs';
 import { analyze, markSolved, toMarkdown, contrast, family, passingColor, parseColor } from '../skills/all-in-one-ui-ux-audit/scripts/analyze.mjs';
 
@@ -142,4 +142,11 @@ test('marks a finding solved only when the check was repeated', () => {
   assert.deepEqual(status(recheck(before, run({ width: 1280 }))).filter((s) => s.startsWith('target')), ['target-comfort open not rechecked']);
   assert.deepEqual(status(recheck(before, run({ browser: 'firefox' }))).filter((s) => s.startsWith('target')), ['target-comfort open not rechecked']);
   assert.match(toMarkdown({ ...analyze(before), findings: recheck(before, run()) }, before), /✅ Solved/);
+});
+
+test('the plan names the pages and the time in bullets', () => {
+  const text = plan(parseArgs(['http://a/', 'http://b/', '--cross-browser']));
+  assert.match(text, /^- Pages: 2\n  - http:\/\/a\/\n  - http:\/\/b\/\n- Screenshots: 28 /);
+  assert.match(text, /\n- Time: about \d+ to \d+ min\n/);
+  assert.ok(text.split('\n').every((l) => /^ *- /.test(l)));
 });

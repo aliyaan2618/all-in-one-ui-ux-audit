@@ -1,0 +1,9 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Modes</title><style>body{margin:0}.fixed{position:fixed;left:0;right:0;bottom:0;height:120px;background:#222}a{display:block;margin:20px}</style></head>
+<body>
+<main><a href="#a">Visible link</a><a href="#b" style="position:absolute;top:820px">Hidden link</a><p>This text goes away when storage is blocked, because the script below stops halfway.</p></main>
+<div class="fixed"></div>
+<script>try { localStorage.getItem('x'); } catch (e) { document.querySelector('p').remove(); throw e; }</script>
+</body>
+</html>

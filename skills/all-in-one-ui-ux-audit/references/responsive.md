@@ -18,7 +18,7 @@ Check in screenshots or a browser:
 - **RSP-12** Sweep mode, when asked: every 160px from 320 to 2560.
 - **RSP-13** Apps with panels: try all open, two, one and default at 1920, 1440, 1280, 1024, 768 and 375. Main content stays at least 200px wide.
 - **RSP-14** Landscape phone (667x375): no overlap, actions reachable.
-- **RSP-15** 200% text zoom and 400% page zoom (320 CSS px): content reflows without two-direction scrolling.
+- **RSP-15** 200% text size (text only, not browser zoom) and 400% page zoom (320 CSS px): content reflows without two-direction scrolling or overlap.
 - **RSP-16** Print preview: content visible, navigation hidden, no cut-off.
 - **RSP-17** Forced colors: controls and focus rings stay visible.
 - **RSP-18** Long strings: 50+ character words and German-length labels do not break layout.

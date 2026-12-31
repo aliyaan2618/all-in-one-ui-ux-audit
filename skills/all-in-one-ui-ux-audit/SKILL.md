@@ -23,9 +23,10 @@ Measure first, judge second, and report only what you can show evidence for.
 
 A full audit runs every check that can run here. Saving time, "similar pages" or "probably fine" are not reasons to leave one out. If the run will be long, say so and go on.
 
-- **Before starting**, list what needs the user (sign-in, permission for a form that sends real data, a test site) and ask once, together. Do the rest meanwhile.
+- **Expect real work.** About 200 of the tests are judged by you, one short result each. Read the reference files as you go, not all at once.
+- **Before starting**, list what needs the user (sign-in, permission for a form that sends real data, a test site) and ask once, together. Do the rest meanwhile. If nobody can answer, record the blocker (`permission`, `sign-in`) and go on.
 - **localhost is a test site.** Press every button on every page in scope with `press.mjs`, and test every form.
-- **Speed** needs a production build or the live site. On a local project, build in a separate copy of the project, so a running dev server does not overwrite it, and test that.
+- **A local project needs a production build**, and it comes first (step 4). Dev servers are slow and hide real failures. Load speed is only true on a build or the live site.
 - **Only these reasons count** for leaving a check out: it needs a public site, a test site, the user's sign-in or permission, a real device or a person; the tool did not start; there is nothing to test; or the user asked to leave it out. `report.mjs` refuses anything else.
 - **Every check left out** goes in the report with the reason and how to run it.
 
@@ -33,8 +34,13 @@ A full audit runs every check that can run here. Saving time, "similar pages" or
 
 1. **Scope.** Get the URL. Ask only if missing. A request for one area ("only fonts") runs that area's row below.
 2. **Pages.** Read the sitemap and follow the navigation. List the routes before auditing. Audit every page the user put in scope. If they named none, take one page per template, say which routes that leaves out, and offer to add them. For local projects, find the running dev server (ports 3000, 5173, 8000, 8080, 4200, 4321, 1313).
-3. **Capture.** Run these from the folder that holds this `SKILL.md`. Once: `(cd scripts && npm install && npx playwright install chromium firefox webkit)`. Then:
-   Before the first run, tell the user how long it will take. Add `--estimate` to the capture command to get the script's figure without visiting anything, then add your own review time (roughly 2 to 5 minutes per page, more for form and stress tests). Say it is an estimate and go on without waiting, unless the total is over 15 minutes: then offer fewer pages or widths.
+3. **Tell the user the plan, always.** Before capturing anything, send a short message in bullets with how many pages will be tested, which ones, and how long it will take. Get the figures from the script, which visits nothing:
+   ```bash
+   node scripts/capture.mjs <url...> --cross-browser --estimate
+   ```
+   Pass on its bullets. Add one if a production build is needed (usually 5 to 15 min more), one for pages found but left out, and one for what you need from the user. Say it is an estimate, then start without waiting for an answer. Tell the user again if it will take much longer.
+4. **Build, for a local project.** Copy the project to another folder, so a running dev server is not overwritten, build and serve it there, and use that address for every script. Use the project's own build command, but read it first and leave out steps that deploy or notify. In the report, `site` is the address the user gave, and `build` says that a production copy of which commit was tested. If the build fails, use the dev server and mark `speed` as `tool-failed`. Delete the copy afterwards.
+5. **Capture.** Run these from the folder that holds this `SKILL.md`. Once: `(cd scripts && npm install && npx playwright install chromium firefox webkit)`. Then:
    ```bash
    node scripts/capture.mjs <url...> --cross-browser --out <report-dir>
    node scripts/analyze.mjs <report-dir>
@@ -46,15 +52,20 @@ A full audit runs every check that can run here. Saving time, "similar pages" or
    - `--storage-state auth-state.json`: audit signed-in pages. The user runs `node scripts/login.mjs <login-url>` and signs in themselves; never type their password. Delete the file afterwards.
    - Before and after a change: `node scripts/compare.mjs <baseline-dir> <new-dir>`.
    **If the script cannot run** (no Node, browser download blocked, or the site unreachable, as can happen in the Claude app): use the browser tools available, at 375, 768 and 1440px, and read computed styles with page JavaScript. With no browser either, audit the screenshots or code the user gives. Say in the report which route you used and mark unmeasured checks "not tested".
-4. **Read** `findings.md` and its limits list, then open the screenshots that High and Critical rows cite, plus one narrow and one wide per page. Confirm each finding on screen and drop false positives, saying why.
-5. **Judge** what numbers cannot: load only the reference files you need from the table. `capture.mjs` never clicks or types. On a test site, also run:
+6. **Read** `findings.md` and its limits list, then open the screenshots that High and Critical rows cite, plus one narrow and one wide per page. Confirm each finding on screen and drop false positives, saying why.
+7. **Judge** what numbers cannot: load only the reference files you need from the table. `capture.mjs` never clicks or types. On a test site, also run:
    ```bash
    node scripts/press.mjs <url...> --out <report-dir>
    ```
-   It presses every button in Chromium, Firefox and WebKit, blocks requests that could change data, and lists buttons that do nothing or cause an error. Confirm each one by hand before reporting it. Then do `form-testing.md` and `stress-testing.md`, and repeat the main interactions (menu, dialog, filter) in Firefox and WebKit.
-6. **Web quality.** Run the `web-quality-audit` skill for performance, accessibility, SEO and best practices. If it is not installed, say so in the report and tell the user: `npx skills add addyosmani/web-quality-skills`.
-7. **AI tells.** Judge `references/ai-tells.md` yourself. Then, if the `impeccable` skill is installed, run its critique on the audited pages as a read-only run: no fixes, no saved snapshot, no closing questions. Merge what it adds and apply the severity limit in `ai-tells.md` to findings about looks. If it is not installed, say so in the report and tell the user: `npx skills add pbakaus/impeccable`. If it is missing, mark the check `not run` with the blocker `tool-failed`.
-8. **Report** once, merged and de-duplicated.
+   It presses every button in Chromium, Firefox and WebKit, blocks requests that could change data, and lists buttons that do nothing, are covered or cause an error. Confirm each one by hand before reporting it.
+   On any site, also run:
+   ```bash
+   node scripts/modes.mjs <url...> --out <report-dir>
+   ```
+   It covers print, forced colors, 200% text, right-to-left, a landscape phone, blocked storage, and controls that are hidden when they get focus. Look at each screenshot. Then do `form-testing.md` and `stress-testing.md`, and repeat the main interactions (menu, dialog, filter) in Firefox and WebKit.
+8. **Web quality.** Run the `web-quality-audit` skill for performance, accessibility, SEO and best practices. If it is not installed, say so in the report and tell the user: `npx skills add addyosmani/web-quality-skills`.
+9. **AI tells.** Judge `references/ai-tells.md` yourself. Then, if the `impeccable` skill is installed, run its critique on the audited pages, following the "Read-only or delegated run" section of its `reference/critique.md`: one pass without helper agents, no fixes, no saved snapshot, no closing questions. Merge what it adds and apply the severity limit in `ai-tells.md` to findings about looks. If it is not installed, say so in the report and tell the user: `npx skills add pbakaus/impeccable`. If it is missing, mark the check `not run` with the blocker `tool-failed`.
+10. **Report** once, merged and de-duplicated.
 
 ## Reference files
 
@@ -91,7 +102,18 @@ Without `primaryColor` and `fonts` the script infers them, and the report must s
 
 ## Report
 
-Write `<report-dir>/report.json`, then run `node scripts/report.mjs <report-dir>`. It writes `report.md` and `report.html`, a dashboard with an overview, the findings and all tests, from the same data. The dashboard's layout, styles, charts, fonts and icons are already in `scripts/`. You only fill in `report.json`: never write or restyle report HTML yourself, and do not edit the two files by hand. Give the user both paths.
+After capture, analysis and `press.mjs`, start the report from the measurements:
+
+```bash
+node scripts/report.mjs <report-dir> --start
+```
+
+It writes `<report-dir>/report.json` with every test listed, the known results filled in, and one draft finding for each script rule that fired. Then:
+
+- Confirm each draft on screen. Write a plain title, use `also` (other places with the same problem) for the count, and remove `draft` and `also`. Merge drafts that share a cause. Move false alarms to `dropped`.
+- Replace each `"status": "todo"` with the result of the test, once you have done it.
+
+When it is complete, run `node scripts/report.mjs <report-dir>`. It writes `report.md` and `report.html`, a dashboard with an overview, the findings and all tests, from the same data. The dashboard's layout, styles, charts, fonts and icons are already in `scripts/`. You only fill in `report.json`: never write or restyle report HTML yourself, and do not edit the two files by hand. Give the user both paths.
 
 ```json
 {
@@ -118,16 +140,16 @@ Write `<report-dir>/report.json`, then run `node scripts/report.mjs <report-dir>
 }
 ```
 
-- **Write short.** One plain sentence for each of evidence, fix, why and how. The script rejects long text and tells you the limit.
+- **Write short.** One plain sentence each. The script rejects longer text. Limits in characters: title 60, evidence 160, fix, why and how 120, detail 80, a pass or `dropped` note 90, summary line 140.
 - **The full list:** both files end with every test and its result: Pass, Fail (linked to the finding), Skipped (nothing to test, with the reason), Done (a test run, whose problems show as failures) or Couldn't run (with the reason and how to run it). The script stops and names any test without a result.
   - Fail: name the test ids in the finding's `tests`. Every finding needs at least one. They show on the finding as "Caught by", so name every test that really caught it. A test run counts too, such as `impeccable` or `speed`.
   - Script rules pass or fail by themselves from `findings.json`. If one fired by mistake, put it in `dropped` with the reason.
-  - Every other test, `RSP-01` to `REG-07`, needs an entry in `results`: a short text saying what you checked is a pass. Never write one for a test you did not do. An area name such as `"REG"` covers a whole area, for `skipped` and `not run` only.
+  - Every other test, `RSP-01` to `REG-07`, needs an entry in `results`: a short text saying what you checked is a pass. Never write one for a test you did not do. For `skipped` and `not run`, one key can cover several tests (`"SCN-05, SCN-06, FLW-08"`) or an area (`"REG"`).
 - **Checks:** all of these keys, each `run`, `partial` or `not run`: `chromium`, `firefox`, `webkit`, `judged`, `ai-tells`, `impeccable`, `web-quality`, `speed`, `buttons`, `forms`, `stress`, `keyboard`, `modes` (print, forced colors, 200% text, right-to-left), `links-internal`, `links-external`, `headers`, `signed-in`, `phones`, `safari`, `screen-reader`. `run` and `partial` need `detail`: what was covered, in numbers.
 - **Left out:** `partial` and `not run` need `blocker`, `why` and `how`. Blockers: `public-site`, `test-site`, `sign-in`, `permission`, `device`, `person`, `tool-failed`, `not-applicable`, `user-scope`. `unfinished` means it could run here and has not: the script stops until you run it. Pass `--unfinished` only when the user asked to stop early.
 - **Screenshot:** mark the problem with `box`, `[x, y, width, height]` in image pixels, or a list of boxes. The HTML zooms in on it. For a solved finding, add `"after"` with the new screenshot.
 - **Verdict:** the script sets it from the open findings, first match wins: **Fail** (any Critical or High), **Incomplete** (a check is unfinished or its tool failed), **Conditional** (only Medium or Low), **Pass**.
-- **Always High when they are real:** console errors, 5xx responses, layout collapse (`overflow-x`, `clipped-text` or `vertical-text`) and axe critical or serious hits.
+- **Always High when they are real:** console errors, 5xx responses, layout collapse (`overflow-x`, `clipped-text` or `vertical-text`) and axe critical or serious hits. Not real: errors that only happen because the address is local, and content hidden from everyone (`aria-hidden` and not readable). A WCAG AA failure in a minor place, such as one pale hint, can be Medium.
 - **Top:** at most five. Do not pad.
 - **Findings:** a shared cause is one finding with the number of places.
 - **Link:** every finding needs one, or the script stops. Link the page, at the element's id where it has one. When you have the source and its repository is online, also link the code line at a pushed commit.

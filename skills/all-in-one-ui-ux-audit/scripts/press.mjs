@@ -47,12 +47,14 @@ function nextButton(pressed) {
 
 // Changes the button causes, without the ones the page makes by itself (timers and animations are compared before and after).
 const watch = () => {
-  window.__press = { changes: 0 };
+  window.__press = { changes: 0, focus: document.activeElement };
   const seen = new MutationObserver((list) => { window.__press.changes += list.filter((m) => m.attributeName !== 'data-audit-press').length; });
   seen.observe(document.documentElement, { subtree: true, childList: true, characterData: true, attributes: true });
   window.__press.stop = () => { seen.disconnect(); return window.__press.changes; };
 };
-const state = () => `${location.href}|${Math.round(scrollY)}|${document.activeElement?.tagName}|${document.querySelectorAll('dialog[open]').length}|${document.activeElement?.getAttribute('aria-expanded')}`;
+const state = () => `${location.href}|${Math.round(scrollY)}|${document.querySelectorAll('dialog[open]').length}`;
+// The pressed button taking focus is not a reaction. Focus moving somewhere else is.
+const focusMoved = () => { const a = document.activeElement; return a !== document.body && a !== window.__press?.focus && !a.matches('[data-audit-press]'); };
 
 export async function press(opts) {
   const playwright = await import('playwright');
@@ -78,6 +80,18 @@ export async function press(opts) {
       page.on('dialog', (d) => d.dismiss().catch(() => {}));
       let popups = 0;
       context.on('page', (p) => { if (p !== page) { popups++; p.close().catch(() => {}); } });
+      // Press the marked button once and see whether anything happens.
+      const tryPress = async () => {
+        const target = page.locator('[data-audit-press]').first(), counts = [popups, requests.length];
+        await target.scrollIntoViewIfNeeded({ timeout: 2000 });
+        const from = await page.evaluate(state);
+        await page.evaluate(watch);
+        await target.click({ timeout: 3000 });
+        await page.waitForTimeout(350);
+        const moved = page.url().split('#')[0] !== url.split('#')[0];
+        const reacted = moved || popups > counts[0] || requests.length > counts[1] || (await page.evaluate(focusMoved)) || (await page.evaluate(() => window.__press?.stop() ?? 1)) > 0 || (await page.evaluate(state)) !== from;
+        return { reacted, moved };
+      };
       const open = async () => { await page.goto(url, { waitUntil: 'load', timeout: 45000 }); await page.waitForTimeout(600); };
       const record = { browser: name, url, pressed: [], skipped: [], blocked, loadErrors: 0, capped: false };
       results.push(record);
@@ -93,26 +107,31 @@ export async function press(opts) {
           if (!b) break;
           done.push(b.key);
           if (UNSAFE.test(b.label) || b.submit) { record.skipped.push({ label: b.label, why: b.submit ? 'submits a form' : 'unsafe label' }); continue; }
-          const before = { errors: errors.length, requests: requests.length, popups, blocked: blocked.length };
+          const before = { errors: errors.length, blocked: blocked.length };
           const row = { label: b.label, result: 'ok' };
           try {
-            const target = page.locator('[data-audit-press]').first();
-            await target.scrollIntoViewIfNeeded({ timeout: 2000 });
-            const from = await page.evaluate(state);
-            await page.evaluate(watch);
-            await target.click({ timeout: 3000 });
-            await page.waitForTimeout(350);
-            const moved = new URL(page.url()).href.split('#')[0] !== url.split('#')[0];
-            const changes = moved ? 1 : await page.evaluate(() => window.__press?.stop() ?? 1);
-            const reacted = changes || popups > before.popups || requests.length > before.requests || (moved ? true : (await page.evaluate(state)) !== from);
+            const { reacted, moved } = await tryPress();
             if (!reacted && !b.on) row.result = 'nothing happened';
             if (moved) { reloads = 0; await open(); }
           } catch (e) {
-            row.result = `could not press: ${e.message.split('\n')[0].slice(0, 120)}`;
+            // Say what is in the way: a hidden control that can still take focus is a real problem, a closed menu is not.
+            const cover = e.message.match(/<([^>]{1,80})[^>]*>[^\n]*intercepts pointer events/)?.[1];
+            row.result = `could not press: ${cover ? `covered by <${cover}>` : 'it moved or was hidden'}`;
             await page.keyboard.press('Escape').catch(() => {});
           }
           if (errors.length > before.errors) row.result = `error: ${errors.at(-1)}`;
           if (blocked.length > before.blocked) row.blocked = blocked.at(-1);
+          // An earlier press may have caused this. Only what also fails on a fresh page is worth reporting.
+          if (row.result !== 'ok' && !row.result.startsWith('error')) {
+            await open();
+            const again = await page.evaluate(nextButton, done.filter((k) => k !== b.key));
+            if (again?.key !== b.key) row.result += ' (only visible after another press, check it by hand)';
+            else {
+              const live = await tryPress().then((t) => t.reacted, () => false);
+              if (live) row.result = 'ok';
+            }
+            await open();
+          }
           record.pressed.push(row);
         }
         record.capped = done.length >= MAX;

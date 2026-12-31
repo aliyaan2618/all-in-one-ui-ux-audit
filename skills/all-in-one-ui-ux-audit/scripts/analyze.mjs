@@ -252,6 +252,7 @@ export function analyze(data, config = {}) {
     if (p.variants && !p.variants.dark.supported) limits.push(`${p.url}: no dark theme detected, dark contrast not tested`);
   }
   for (const h of data.headers ?? []) if (h.skipped) limits.push(`${h.host}: security headers not scanned (${h.skipped})`);
+  if (data.links.unverified?.length) limits.push(`${data.links.unverified.length} internal link(s) did not answer in time, check them again: ${data.links.unverified.slice(0, 5).map((l) => l.url).join(', ')}`);
   if (!data.headers) limits.push('security headers not scanned (use --headers)');
   if (!data.externalLinks) limits.push('external links not checked (use --external-links)');
   else if (data.externalLinks.unverified.length) limits.push(`${data.externalLinks.unverified.length} external link(s) blocked automated checks`);
@@ -284,7 +285,7 @@ export function markSolved(result, data, previous, config = {}) {
   const repeated = (f) => {
     if (f.rule === 'security-header') return !!data.headers?.some((h) => h.failed && f.evidence.startsWith(`${h.host} `));
     if (f.rule === 'broken-external-link') return !!data.externalLinks && !data.externalLinks.unverified.some((l) => f.evidence.endsWith(l.url));
-    if (f.page === 'site') return !data.links.skipped && previous.pages.every((url) => loaded.some((p) => p.url === url));
+    if (f.page === 'site') return !data.links.skipped && !data.links.unverified?.length && previous.pages.every((url) => loaded.some((p) => p.url === url));
     const widths = f.widths.length ? f.widths : [null], browsers = f.browsers?.length ? f.browsers : [null];
     return widths.every((w) => loaded.some((p) => p.url === f.page && (w === null || p.width === w)))
       && browsers.every((b) => loaded.some((p) => p.url === f.page && (b === null || p.browser === b)));

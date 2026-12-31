@@ -128,6 +128,10 @@ h1 { font-size: 20px; font-weight: 600; line-height: 1.3; overflow-wrap: anywher
 .row.fail { background: #fff6f5; } .row.not-run { background: #fffaf0; }
 .why { color: var(--soft); } .why b { color: var(--ink); font-weight: 600; } .why a { color: var(--blue); }
 #markdown pre { margin: 0; padding: 18px; overflow: auto; max-height: calc(100vh - 220px); border: 1px solid var(--line); border-radius: 16px; background: var(--wash); font: 13px/1.6 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.side::-webkit-scrollbar, #markdown pre::-webkit-scrollbar { width: 4px; height: 4px; }
+.side::-webkit-scrollbar-thumb, #markdown pre::-webkit-scrollbar-thumb { border-radius: 4px; background: #c9c9c9; }
+.side:hover::-webkit-scrollbar-thumb, #markdown pre:hover::-webkit-scrollbar-thumb { background: #8c8c8c; }
+@supports not selector(::-webkit-scrollbar) { .side, #markdown pre { scrollbar-width: thin; scrollbar-color: #b5b5b5 transparent; } }
 #tip { position: fixed; z-index: 9; max-width: 280px; padding: 8px 12px; border-radius: 8px; background: var(--ink); color: #fff; font-size: 13px; pointer-events: none; }
 @media (max-width: 1180px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 860px) {
@@ -184,6 +188,8 @@ const route = () => {
   for (const l of nav) l === best ? l.setAttribute('aria-current', 'page') : l.removeAttribute('aria-current');
 };
 addEventListener('hashchange', route);
+// The browser jumps to the address's section after loading, below the top bar. Set the position again once it has.
+addEventListener('load', () => requestAnimationFrame(route));
 const copy = document.querySelector('#copy'), source = document.querySelector('#markdown pre');
 copy.addEventListener('click', async () => {
   const label = copy.querySelector('span');
