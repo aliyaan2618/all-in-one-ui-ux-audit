@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.6
 
 - Impeccable now installs with the plugin in Claude Code: only its skill, without its hooks.
 - When the source code is available, the audit scans it too.

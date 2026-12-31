@@ -1,7 +1,7 @@
 {
   "name": "all-in-one-ui-ux-audit",
   "description": "All-in-one UI/UX audit skill: responsiveness, color and font consistency, components, states, flows, forms, links and accessibility, on top of web-quality-skills.",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "author": {
     "name": "Muhammad Ali",
     "url": "https://github.com/aliyaan2618"
