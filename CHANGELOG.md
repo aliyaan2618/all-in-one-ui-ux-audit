@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.5
 
 - Every audit starts by telling the user, in bullets, how many pages it tests and how long it takes.
 - `report.mjs --start` pre-fills the report with every test, the measured results and draft findings.
