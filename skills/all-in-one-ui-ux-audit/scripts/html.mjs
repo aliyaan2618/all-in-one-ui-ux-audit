@@ -11,7 +11,7 @@ const sprite = () => `<svg hidden>${Object.entries(ICONS).map(([k, d]) => `<symb
 const font = (name) => readFileSync(new URL(`./assets/${name}.woff2`, import.meta.url)).toString('base64');
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-const SEVERITY = { Critical: '#7a1212', High: '#d92d20', Medium: '#c97b00', Low: '#667085' };
+const SEVERITY = { Critical: '#7a1212', High: '#d92d20', Medium: '#a65f00', Low: '#667085' };
 // key: [label, icon, color, lighter cell color]. Cells differ in lightness too, so failures stand out without color.
 const STATUS = {
   pass: ['Pass', 'pass', '#1f9d63', '#b9e5cd'],
@@ -82,6 +82,11 @@ h1 { font-size: 20px; font-weight: 600; line-height: 1.3; overflow-wrap: anywher
 .sev { display: grid; grid-template-columns: 72px 1fr 32px; align-items: center; gap: 12px; min-height: 40px; padding: 4px 6px; border-radius: 8px; text-decoration: none; }
 .sev:hover { background: var(--wash); }
 .sev i { height: 10px; border-radius: 0 4px 4px 0; } .sev b { text-align: right; }
+.note { margin-bottom: 12px; color: var(--soft); font-size: 14px; }
+.pages { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 0 28px; }
+.page { display: grid; grid-template-columns: minmax(0, 1fr) 120px 28px; align-items: center; gap: 12px; padding: 8px 6px; border-top: 1px solid var(--line); border-radius: 4px; text-decoration: none; overflow-wrap: anywhere; }
+.page:hover { background: var(--wash); } .page small { display: block; color: var(--soft); font-size: 13px; } .page i { height: 10px; border-radius: 0 4px 4px 0; } .page b { text-align: right; }
+summary { min-height: 32px; padding: 6px 0; cursor: pointer; text-decoration: underline; } details.where ul { max-height: 160px; overflow: auto; }
 .map { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; gap: 6px 14px; align-items: center; }
 .map > a { font-size: 14px; text-decoration: none; } .map > a:hover { text-decoration: underline; }
 .map > span { color: var(--soft); font-size: 13px; text-align: right; }
@@ -146,7 +151,7 @@ h1 { font-size: 20px; font-weight: 600; line-height: 1.3; overflow-wrap: anywher
 const SCRIPT = `
 document.documentElement.classList.add('js');
 const all = (s, from = document) => [...from.querySelectorAll(s)];
-const views = all('.view'), nav = all('.side a[data-go]'), search = document.querySelector('#search'), area = document.querySelector('#area');
+const views = all('.view'), nav = all('.side a[data-go]'), search = document.querySelector('#search'), area = document.querySelector('#area'), page = document.querySelector('#page');
 const state = { findings: 'all', tests: 'all' };
 const sets = { findings: all('.finding'), tests: all('.row') };
 const apply = () => {
@@ -154,7 +159,7 @@ const apply = () => {
   for (const kind of ['findings', 'tests']) {
     let n = 0;
     for (const el of sets[kind]) {
-      const keep = (state[kind] === 'all' || el.dataset.keys.split(' ').includes(state[kind])) && (!q || el.textContent.toLowerCase().includes(q)) && (kind === 'findings' || area.value === 'all' || el.dataset.area === area.value);
+      const keep = (state[kind] === 'all' || el.dataset.keys.split(' ').includes(state[kind])) && (!q || el.textContent.toLowerCase().includes(q)) && (kind === 'findings' ? !page || page.value === 'all' || el.dataset.pages.split('|').some((p) => p === page.value || p === 'all pages') : area.value === 'all' || el.dataset.area === area.value);
       el.hidden = !keep;
       if (keep) n++;
     }
@@ -165,22 +170,23 @@ const apply = () => {
 };
 for (const kind of ['findings', 'tests']) for (const b of all('#filter-' + kind + ' button')) b.addEventListener('click', () => { state[kind] = b.dataset.show; apply(); });
 area.addEventListener('change', apply);
+page?.addEventListener('change', apply);
 search.addEventListener('input', () => { if (search.value && !state[current]) { const text = search.value; history.pushState(null, '', '#findings'); route(); search.value = text; search.focus(); } apply(); });
 let current = 'overview';
 const go = (name) => {
   current = name;
   for (const v of views) v.hidden = v.id !== name;
 };
-// Addresses: #overview, #findings, #markdown, #findings/High, #tests/fail, #tests/area/color, #finding-3, #test-A11-02.
+// Addresses: #overview, #findings, #findings/page/%2Fpricing, #markdown, #findings/High, #tests/fail, #tests/area/color, #finding-3, #test-A11-02.
 const route = () => {
   const hash = decodeURIComponent(location.hash.slice(1)) || 'overview';
   const target = document.getElementById(hash), [name, a, b] = hash.split('/');
   if (target?.matches('.finding, .row')) {
     const kind = target.matches('.finding') ? 'findings' : 'tests';
-    state[kind] = 'all'; area.value = 'all'; search.value = '';
+    state[kind] = 'all'; area.value = 'all'; search.value = ''; if (page) page.value = 'all';
     go(kind); apply(); target.scrollIntoView();
   } else if (['overview', 'findings', 'tests', 'markdown'].includes(name)) {
-    if (state[name]) { state[name] = a && a !== 'area' ? a : 'all'; area.value = a === 'area' ? b : 'all'; }
+    if (state[name]) { state[name] = a && !['area', 'page'].includes(a) ? a : 'all'; area.value = a === 'area' ? b : 'all'; if (page) page.value = a === 'page' ? decodeURIComponent(location.hash.split('/').slice(2).join('/')) : 'all'; }
     go(name); apply(); scrollTo(0, 0);
   }
   const at = name + (a ? '/' + a : '');
@@ -237,13 +243,13 @@ function finding(f, dir) {
   const image = before.length && after.length
     ? `<div class="pair"><div><span>Before</span>${shot(before[0], f, dir, '#d92d20', 'Before screenshot')}</div><div><span>After</span>${shot(after[0], f, dir, '#1f9d63', 'After screenshot')}</div></div>`
     : before.map((s) => shot(s, f, dir, '#d92d20')).join('');
-  return `<article class="finding${f.solved ? ' solved' : ''}" id="${f.anchor}" data-keys="${f.solved ? 'solved' : `open ${f.severity}`}">
+  return `<article class="finding${f.solved ? ' solved' : ''}" id="${f.anchor}" data-keys="${f.solved ? 'solved' : `open ${f.severity}`}" data-pages="${esc(f.pages.join('|'))}">
 ${image}<div class="body"><div class="tags"><span class="tag" style="background:${SEVERITY[f.severity]};color:#fff">${f.severity}</span>${f.solved ? `<span class="tag ok">${icon('pass', 16)}Solved</span>` : `<span class="tag">${icon('open', 16)}Open</span>`}</div>
 <h3>${esc(f.id)}. ${rich(f.title)}</h3><p>${rich(f.evidence)}</p>
 <p class="fix">${icon(f.solved ? 'pass' : 'build', 20)}<span><b>${f.solved ? 'Rechecked:' : 'Fix:'}</b> ${rich(f.solved ? f.solvedBy : f.fix)}</span></p>
 <p class="caught"><b>Caught by:</b> ${f.caught.map((t) => `<a href="#test-${t.id}">${rich(t.name)}</a>`).join(', ')}</p>
 <div class="links">${f.links.map((l) => `<a class="btn" href="${esc(l.url)}">${esc(l.label)}${icon('external', 16)}</a>`).join('')}</div>
-${f.where ? `<p class="where">${rich(f.where)}</p>` : ''}</div></article>`;
+${f.where ? `<p class="where">${rich(f.where)}</p>` : ''}${f.pages.length > 3 ? `<details class="where"><summary>Show the ${f.pages.length} pages</summary><ul>${f.pages.map((p) => `<li>${esc(p)}</li>`).join('')}</ul></details>` : ''}</div></article>`;
 }
 
 function testRow(t) {
@@ -260,6 +266,19 @@ export function render(m, dir) {
   const severities = Object.keys(SEVERITY).filter((s) => findings.some((f) => f.severity === s)).map((s) => [s, findings.filter((f) => f.severity === s && !f.solved).length]);
   const most = Math.max(1, ...severities.map(([, n]) => n)), areas = [...new Set(rows.map((t) => t.area))], blocked = rows.filter((t) => t.status === 'not run');
   const serious = findings.filter((f) => ['Critical', 'High'].includes(f.severity) && !f.solved).length, worst = severities.find(([, n]) => n)?.[0];
+  const many = m.pages.length > 1;
+  // Pages of one type with the same findings share a row, so 25 equal product pages do not hide the one that breaks.
+  const sets = new Map();
+  for (const p of m.pages) {
+    const own = findings.filter((f) => !f.solved && f.pages.includes(p.path)), key = `${p.type}|${own.map((f) => f.id)}`;
+    if (!sets.has(key)) sets.set(key, { path: p.path, type: p.type, pages: 0, judged: 0, own: own.length, worst: Math.min(9, ...own.map((f) => Object.keys(SEVERITY).indexOf(f.severity))) });
+    const set = sets.get(key);
+    set.pages++;
+    if (p.judged) set.judged++;
+  }
+  const perPage = [...sets.values()].sort((x, y) => x.worst - y.worst || y.own - x.own);
+  const everywhere = findings.filter((f) => !f.solved && f.pages.includes('all pages')).length, peak = Math.max(1, ...perPage.map((p) => p.own));
+  const pageRow = (p) => `<a class="page" href="#findings/page/${encodeURIComponent(p.path)}"><span>${esc(p.path)}${p.pages > 1 ? ` and ${p.pages - 1} more` : ''}<small>${esc(p.type)} · ${p.judged ? (p.pages > 1 ? `${p.judged} of ${p.pages} judged in full` : 'judged in full') : 'measured by scripts'}</small></span><i style="width:${(p.own / peak) * 100}%;background:${Object.values(SEVERITY)[p.worst] ?? '#1f9d63'}"></i><b>${p.own}</b></a>`;
   const mood = verdict === 'Pass' ? '' : verdict === 'Fail' ? ' bad' : ' warn';
   const count = (n) => counts.find(([k]) => k === n)?.[1] ?? 0;
   const pressed = (list, id, label, extra = '') => `<div class="tools" id="${id}" role="group" aria-label="${label}">${list.map(([k, name, n, ic], i) => `<button type="button" class="btn" data-show="${k}" aria-pressed="${i === 0}">${ic}${name} <em>${n}</em></button>`).join('')}${extra}</div>`;
@@ -309,12 +328,15 @@ ${severities.map(([s, n]) => `<a class="sev" href="#findings/${s}"><span>${s}</s
 <div class="key">${counts.map(([k]) => `<span><i style="background:${STATUS[k][3]}"></i>${STATUS[k][0]}</span>`).join('')}</div></section>
 <section class="card"><header><div><h2>Fix first</h2><p class="big">Top ${m.top.length}</p></div></header>
 <ol class="first">${m.top.map((f) => `<li><a href="#${f.anchor}"><i style="background:${SEVERITY[f.severity]}"></i><span><b>${rich(f.title)}</b><small>${f.solved ? 'Solved' : f.severity} · ${rich(f.fix)}</small></span>${icon('next')}</a></li>`).join('')}</ol></section>
+${many ? `<section class="card" style="grid-column:1 / -1"><header><div><h2>Pages</h2><p class="big">${m.pages.length}<span class="badge">${m.pages.filter((p) => p.judged).length} judged in full</span>${everywhere ? `<span class="badge warn">${plural(everywhere, 'finding')} on every page</span>` : ''}</p></div></header>
+<p class="note">Open findings that are not on every page. Pages with the same findings share a row. Click one to see all of its findings.</p>
+<div class="pages">${perPage.slice(0, 12).map(pageRow).join('')}</div>${perPage.length > 12 ? `<details><summary>Show ${perPage.length - 12} more</summary><div class="pages">${perPage.slice(12).map(pageRow).join('')}</div></details>` : ''}</section>` : ''}
 ${blocked.length ? `<section class="card" style="grid-column:1 / -1"><header><div><h2>Couldn't run</h2><p class="big">${plural(blocked.length, 'test')}<span class="badge warn">needs you, a device or a live site</span></p></div><a class="btn" href="#tests/not-run">View all</a></header>
 <ul class="todo">${blocked.map((t) => `<li><b>${icon('blocked')}<span>${rich(t.name)}</span></b><p>${rich(t.why)}</p>${t.how ? `<p><strong>To run it:</strong> ${rich(t.how)}</p>` : ''}</li>`).join('')}</ul></section>` : ''}
 </div></section>
 
 <section class="view" id="findings" aria-label="Findings"><h2>Findings</h2>
-${pressed([['all', 'All', total, ''], ...severities.map(([s, n]) => [s, s, n, dot(SEVERITY[s])]), ...(solved ? [['solved', 'Solved', solved, icon('pass', 18)]] : [])], 'filter-findings', 'Filter findings')}
+${pressed([['all', 'All', total, ''], ...severities.map(([s, n]) => [s, s, n, dot(SEVERITY[s])]), ...(solved ? [['solved', 'Solved', solved, icon('pass', 18)]] : [])], 'filter-findings', 'Filter findings', many ? `<select id="page" aria-label="Page"><option value="all">All pages</option>${m.pages.map((p) => `<option value="${esc(p.path)}">${esc(p.path)}</option>`).join('')}</select>` : '')}
 <p class="shown" id="shown-findings" role="status">${total} of ${total} shown</p>
 <div class="cards">${findings.map((f) => finding(f, dir)).join('\n')}</div></section>
 

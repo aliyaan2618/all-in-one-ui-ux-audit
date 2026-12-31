@@ -83,7 +83,7 @@ const ORDER = [...new Set([...Object.values(AREAS).slice(0, -1), ...Object.value
 const NOT_A_TEST = new Set(['POL-12']);
 
 const folder = new URL('../references/', import.meta.url);
-const judged = readdirSync(folder).filter((f) => f.endsWith('.md')).flatMap((f) => [...readFileSync(new URL(f, folder), 'utf8').matchAll(/^- \*\*([A-Z0-9]{3}-\d\d)\*\* (.+)$/gm)])
+const judged = readdirSync(folder).filter((f) => f.endsWith('.md')).flatMap((f) => [...readFileSync(new URL(f, folder), 'utf8').replace(/\r/g, '').matchAll(/^- \*\*([A-Z0-9]{3}-\d\d)\*\* (.+)$/gm)])
   .filter(([, id]) => !NOT_A_TEST.has(id))
   .map(([, id, text]) => ({ id, area: AREAS[id.slice(0, 3)], name: text.replace(/\s*\*\*\[test-site\]\*\*/, '').match(/^.+?[.;](?=\s|$)|^.+$/)[0].replace(/[.;]$/, '') }));
 

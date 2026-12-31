@@ -107,3 +107,18 @@ test('the starter lists every test, keeps drafts and gaps from passing, and inve
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('several pages: each is listed, each type is judged, and findings can be filtered', () => {
+  const m = measured({ pages: ['http://a.test/', 'http://a.test/blog/1', 'http://a.test/blog/2'] });
+  const pages = [{ path: '/', type: 'home', judged: true }, { path: '/blog/1', type: 'article', judged: true }, { path: '/blog/2', type: 'article', judged: false }];
+  const findings = [finding({ page: ['/blog/1', '/blog/2'] }), finding({ id: '2', severity: 'Low', page: 'all pages' })];
+  assert.equal(errors({ findings, pages }, m), '');
+  assert.match(errors({ findings, pages: pages.slice(0, 2) }, m), /1 captured page\(s\) are not listed: \/blog\/2/);
+  assert.match(errors({ findings, pages: pages.map((p) => ({ ...p, judged: p.type === 'home' })) }, m), /no page of the type "article" was judged/);
+  assert.match(errors({ findings: [finding({ page: '/nope' })], pages }, m), /page "\/nope" is not in "pages"/);
+  const html = toHtml(report({ findings, pages }), '.', m), md = toMarkdown(report({ findings, pages }), m);
+  assert.match(html, /data-pages="\/blog\/1\|\/blog\/2"/);
+  assert.match(html, /<select id="page"/);
+  assert.match(md, /\| \/blog\/2 \| article \| Measured by scripts \| 2 \|/);
+  assert.ok(!toHtml(report(), '.', measured()).includes('<select id="page"'));
+});

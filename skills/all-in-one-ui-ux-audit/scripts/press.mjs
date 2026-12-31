@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Press every button on each page, in each browser, and list the ones that do nothing or cause an error.
 // Test sites only. Requests that could change data (anything but GET, HEAD and OPTIONS) are blocked and listed.
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -16,6 +16,7 @@ export function parseArgs(argv) {
     if (a === '--out') opts.out = next();
     else if (a === '--browsers') opts.browsers = next().split(',');
     else if (a === '--width') opts.width = Number(next());
+    else if (a === '--resume') opts.resume = true;
     else if (a === '--test-site') opts.hosts.push(next());
     else if (a.startsWith('--')) throw new Error(`unknown option ${a}`);
     else opts.urls.push(a);
@@ -58,14 +59,20 @@ const focusMoved = () => { const a = document.activeElement; return a !== docume
 
 export async function press(opts) {
   const playwright = await import('playwright');
-  const results = [];
+  mkdirSync(opts.out, { recursive: true });
+  const file = join(opts.out, 'press.json');
+  // Saved after every page, so a stopped run can go on with --resume.
+  const results = opts.resume && existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')).filter((r) => !r.error) : [];
+  const save = () => writeFileSync(file, JSON.stringify(results, null, 2));
   for (const name of opts.browsers) {
+    if (opts.urls.every((url) => results.some((r) => r.browser === name && r.url === url))) continue;
     let browser;
     try { browser = await playwright[name].launch(); } catch (e) {
       results.push({ browser: name, error: `could not start: ${e.message.split('\n')[0]}`, pressed: [] });
       continue;
     }
     for (const url of opts.urls) {
+      if (results.some((r) => r.browser === name && r.url === url)) continue;
       const context = await browser.newContext({ viewport: { width: opts.width, height: 900 }, reducedMotion: 'reduce' });
       const blocked = [], errors = [], requests = [];
       await context.route('**/*', (route) => {
@@ -137,19 +144,19 @@ export async function press(opts) {
         record.capped = done.length >= MAX;
       } catch (e) { record.error = e.message.split('\n')[0]; }
       await context.close();
+      save();
       console.error(`${record.error ? 'fail' : 'ok'} ${name} ${url}: ${record.pressed.length} pressed, ${record.pressed.filter((p) => p.result !== 'ok').length} to check`);
     }
     await browser.close();
   }
-  mkdirSync(opts.out, { recursive: true });
-  writeFileSync(join(opts.out, 'press.json'), JSON.stringify(results, null, 2));
+  save();
   return results;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   let opts;
   try { opts = parseArgs(process.argv.slice(2)); } catch (e) {
-    console.error(`${e.message}\nusage: press.mjs <url...> [--out dir] [--browsers chromium,firefox,webkit] [--width 1440] [--test-site host]`);
+    console.error(`${e.message}\nusage: press.mjs <url...> [--out dir] [--browsers chromium,firefox,webkit] [--width 1440] [--test-site host] [--resume]`);
     process.exit(2);
   }
   for (const [signal, code] of [['SIGINT', 130], ['SIGTERM', 143]]) process.once(signal, () => process.exit(code));

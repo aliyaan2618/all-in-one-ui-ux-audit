@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Look at each page in the conditions capture.mjs does not cover: print, forced colors, 200% text, right-to-left,
 // landscape phone, blocked storage, and what covers the focused control. It never clicks, types or submits.
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, posix } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 // Which focused controls are hidden behind something else, pressing Tab from the top of the page.
@@ -32,12 +32,15 @@ async function coveredFocus(page, max = 400) {
   return { stops, complete: stops < max, covered: [...covered].map(([control, by]) => ({ control, by })) };
 }
 
-export async function modes(urls, out) {
+export async function modes(urls, out, resume = false) {
   const { chromium } = await import('playwright');
   mkdirSync(join(out, 'screenshots'), { recursive: true });
+  const file = join(out, 'modes.json'), saved = resume && existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')).filter((r) => r.focus) : [];
   const browser = await chromium.launch(), results = [];
   try {
     for (const [index, url] of urls.entries()) {
+      const kept = saved.find((s) => s.url === url);
+      if (kept) { results.push(kept); continue; }
       const r = { url, screenshots: {} };
       results.push(r);
       const visit = async (options = {}, script) => {
@@ -50,7 +53,7 @@ export async function modes(urls, out) {
         return { page, errors, close: () => context.close() };
       };
       const shot = async (page, name, fullPage = true) => {
-        const file = join('screenshots', `mode-p${index + 1}-${name}.png`);
+        const file = posix.join('screenshots', `mode-p${index + 1}-${name}.png`);
         await page.screenshot({ path: join(out, file), fullPage, animations: 'disabled' });
         r.screenshots[name] = file;
       };
@@ -92,24 +95,25 @@ export async function modes(urls, out) {
       v = await visit();
       r.focus = await coveredFocus(v.page);
       await v.close();
+      writeFileSync(file, JSON.stringify(results, null, 2));
       console.error(`ok ${url}`);
     }
   } finally {
     await browser.close();
   }
-  writeFileSync(join(out, 'modes.json'), JSON.stringify(results, null, 2));
+  writeFileSync(file, JSON.stringify(results, null, 2));
   return results;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  const args = process.argv.slice(2), at = args.indexOf('--out'), out = at < 0 ? 'audit-report' : args[at + 1];
+  const resume = process.argv.includes('--resume'), args = process.argv.slice(2).filter((a) => a !== '--resume'), at = args.indexOf('--out'), out = at < 0 ? 'audit-report' : args[at + 1];
   const urls = args.filter((a, i) => a !== '--out' && (at < 0 || i !== at + 1));
   if (!urls.length || !out || urls.some((u) => u.startsWith('--'))) {
-    console.error('usage: modes.mjs <url...> [--out dir]');
+    console.error('usage: modes.mjs <url...> [--out dir] [--resume]');
     process.exit(2);
   }
   for (const [signal, code] of [['SIGINT', 130], ['SIGTERM', 143]]) process.once(signal, () => process.exit(code));
-  for (const r of await modes(urls, out)) {
+  for (const r of await modes(urls, out, resume)) {
     console.log(`${r.url}
   200% text adds ${r.textOverflow}px sideways, right-to-left ${r.rtlOverflow}px, landscape phone ${r.landscapeOverflow}px
   storage blocked: ${r.storageBlocked.broken ? 'THE PAGE BREAKS' : r.storageBlocked.errors.length > r.normalErrors ? 'SCRIPTS FAIL, check the screenshot. A production build may show an empty or error page' : 'works'}${r.storageBlocked.errors.length > r.normalErrors ? `\n    ${r.storageBlocked.errors[0]}` : ''}

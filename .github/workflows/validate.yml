@@ -4,15 +4,24 @@ permissions:
   contents: read
 jobs:
   test:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: for f in .claude-plugin/*.json .agents/plugins/*.json codex/.codex-plugin/*.json gemini-extension.json; do python3 -m json.tool "$f" > /dev/null; done
+      - if: runner.os == 'Linux'
+        run: for f in .claude-plugin/*.json .agents/plugins/*.json codex/.codex-plugin/*.json gemini-extension.json; do python3 -m json.tool "$f" > /dev/null; done
       - run: npm install && npx playwright install --with-deps chromium firefox webkit
         working-directory: skills/all-in-one-ui-ux-audit/scripts
       - run: node --test tests/*.test.mjs
-      - run: npx --yes skills-ref validate skills/all-in-one-ui-ux-audit
+      - if: runner.os == 'Linux'
+        run: npx --yes skills-ref validate skills/all-in-one-ui-ux-audit

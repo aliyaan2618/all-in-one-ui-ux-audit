@@ -135,6 +135,15 @@ export function check(report, dir, measured) {
     for (const k of ['detail', 'why', 'how']) short(`check ${key}`, k, c[k]);
   }
   if (report.site && !/^https?:\/\/\S+$/.test(report.site)) errors.push('site: must start with http:// or https://');
+  // With several pages, the report says which were judged in full and which were only measured.
+  const captured = [...new Set(list(measured?.pages).map((u) => new URL(u).pathname))], pages = list(report.pages);
+  if (captured.length > 1) {
+    const listed = new Set(pages.map((p) => p.path)), absent = captured.filter((p) => !listed.has(p));
+    if (absent.length) errors.push(`pages: ${absent.length} captured page(s) are not listed: ${absent.slice(0, 5).join(', ')}`);
+  }
+  for (const p of pages) if (!p.path || !p.type || typeof p.judged !== 'boolean') errors.push(`pages: ${p.path || 'a page'} needs "path", "type" and "judged" (true or false)`);
+  for (const type of new Set(pages.map((p) => p.type).filter(Boolean))) if (!pages.some((p) => p.type === type && p.judged)) errors.push(`pages: no page of the type "${type}" was judged. Judge at least one of each type`);
+  if (pages.length > 1) for (const f of report.findings) for (const path of pagesOf(f)) if (path !== 'all pages' && !pages.some((p) => p.path === path)) errors.push(`finding ${f.id}: page "${path}" is not in "pages". Use a listed path or "all pages"`);
   const known = new Set(TESTS.map((t) => t.id)), areas = new Set(TESTS.map((t) => t.id.split('-')[0]));
   for (const f of report.findings) {
     if (!list(f.tests).length) errors.push(`finding ${f.id}: list in "tests" the tests it fails`);
@@ -160,7 +169,9 @@ export function check(report, dir, measured) {
 const facts = (r) => [['Site', r.site], ['Date', r.date], ['Build', r.build]].filter(([, v]) => v);
 const sorted = (r) => [...r.findings].sort((a, b) => SEVERITY.indexOf(a.severity) - SEVERITY.indexOf(b.severity));
 const solvedCount = (r) => r.findings.filter((f) => f.status === 'solved').length;
-const where = (f) => [f.page, list(f.width).map((w) => (typeof w === 'number' ? `${w}px` : w)).join(', '), list(f.browsers).join(', ')].filter(Boolean).join(' · ');
+// A finding names one page, a list of pages, or "all pages".
+const pagesOf = (f) => list(f.page);
+const where = (f) => [pagesOf(f).length > 3 ? `${pagesOf(f).length} pages` : pagesOf(f).join(', '), list(f.width).map((w) => (typeof w === 'number' ? `${w}px` : w)).join(', '), list(f.browsers).join(', ')].filter(Boolean).join(' · ');
 const caught = (f) => list(f.tests).map((id) => TESTS.find((t) => t.id === id) ?? { id, name: CHECKS[id] ?? id });
 const top = (r) => list(r.top).map((id) => r.findings.find((f) => String(f.id) === String(id)));
 
@@ -178,9 +189,12 @@ export function toMarkdown(r, measured) {
   };
   const out = [`# ${r.title ?? 'UI/UX audit'}`, '', facts(r).map(([k, v]) => `${k}: ${v}`).join(' · '), '',
     `## Verdict: ${verdict(r)}`, '', `✅ Solved ${solvedCount(r)} of ${r.findings.length} findings`, '', `${rows.length} tests: ${tally(rows).map(([k, n]) => `${MARK[k]} ${n} ${LABEL[k].toLowerCase()}`).join(' · ')}`, '', ...list(r.summary).map((s) => `- ${s}`), ''];
+  const pages = list(r.pages);
+  if (pages.length > 1) out.push(`${pages.length} pages: ${pages.filter((p) => p.judged).length} judged in full, at least one per page type. The others were measured by the scripts only.`, '');
   if (top(r).length) out.push('## Fix first', '', ...top(r).map((f, i) => `${i + 1}. ${f.status === 'solved' ? '✅ ' : ''}[${f.title}](#${anchor(f)})`), '');
   out.push('## Findings', '', '| Status | # | Severity | Problem | Fix | Caught by | Where | Link | Screenshot |', '|---|---|---|---|---|---|---|---|---|',
     ...sorted(r).map((f) => `| ${f.status === 'solved' ? '✅ Solved' : '⬜ Open'} | <a id="${anchor(f)}"></a>${cell(f.id)} | ${f.severity} | **${cell(f.title)}.** ${cell(f.evidence)}${f.solvedBy ? ` Rechecked: ${cell(f.solvedBy)}` : ''} | ${cell(f.fix)} | ${cell(caught(f).map((t) => t.name).join('; '))} | ${cell(where(f))} | ${links(f).map((l) => `[${cell(l.label)}](${l.url})`).join(', ')} | ${[...shots(f.screenshot), ...shots(f.after)].map((s) => `[${cell(s.file.split('/').pop())}](${encodeURI(s.file)})`).join(', ') || '-'} |`), '');
+  if (pages.length > 1) out.push('## Pages', '', '| Page | Type | Tested | Open findings |', '|---|---|---|---|', ...pages.map((p) => `| ${cell(p.path)} | ${cell(p.type)} | ${p.judged ? 'Judged in full' : 'Measured by scripts'} | ${r.findings.filter((f) => f.status !== 'solved' && (pagesOf(f).includes(p.path) || pagesOf(f).includes('all pages'))).length} |`), '');
   out.push(`## All ${rows.length} tests`, '', '| Result | Area | Test | Why |', '|---|---|---|---|',
     ...rows.map((t) => `| ${MARK[t.status]} ${LABEL[t.status]} | ${t.area} | ${cell(t.name)} | ${outcome(t)} |`), '');
   return out.join('\n');
@@ -189,10 +203,10 @@ export function toMarkdown(r, measured) {
 const anchor = (f) => `finding-${String(f.id).replace(/[^\w-]/g, '-')}`;
 
 export function toHtml(r, dir = '.', measured) {
-  const view = (f) => ({ ...f, solved: f.status === 'solved', anchor: anchor(f), links: links(f), shots: shots(f.screenshot), after: shots(f.after), where: where(f), caught: caught(f) });
+  const view = (f) => ({ ...f, solved: f.status === 'solved', anchor: anchor(f), links: links(f), shots: shots(f.screenshot), after: shots(f.after), where: where(f), pages: pagesOf(f), caught: caught(f) });
   const rows = results(r, measured).map((t) => (t.found ? { ...t, found: t.found.map(view) } : t));
   return render({
-    title: r.title ?? 'UI/UX audit', date: r.date ?? '', build: r.build ?? '', site: r.site, summary: list(r.summary),
+    title: r.title ?? 'UI/UX audit', date: r.date ?? '', build: r.build ?? '', site: r.site, summary: list(r.summary), pages: list(r.pages),
     verdict: verdict(r), findings: sorted(r).map(view), top: top(r).map(view), rows, markdown: toMarkdown(r, measured),
   }, dir);
 }

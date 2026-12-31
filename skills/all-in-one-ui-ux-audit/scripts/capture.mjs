@@ -2,9 +2,9 @@
 // Visit pages at several widths and record screenshots, computed styles and DOM checks.
 // Read-only: it navigates, resizes, hovers and presses Tab. It never clicks, types or submits.
 import { execFile } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { join } from 'node:path';
+import { join, posix } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 
@@ -39,17 +39,21 @@ export function estimate(opts) {
 }
 
 // What the user is told before an audit starts. A full audit is a --cross-browser run plus the button, speed and judged checks.
+// Time and tokens come from one measured full audit of one page: 40 minutes and about 390,000 tokens. The rest is scaled from it.
 export function plan(opts) {
-  const pages = opts.urls.length, shots = countShots(opts);
+  const pages = opts.urls.length, shots = countShots(opts), types = Math.min(pages, opts.pageTypes ?? pages), extra = pages - types;
   const parts = [['Screenshots and measurements', (shots * 3 + 5) / 60, (shots * 30 + 180) / 60]];
-  if (opts.crossBrowser) parts.push(['Pressing every button in 3 browsers', pages * 2, pages * 5], ['Speed, forms, design review and report', 15 + pages * 5, 30 + pages * 10]);
+  if (opts.crossBrowser) parts.push(['Pressing every button in 3 browsers', pages * 2, pages * 5], ['Speed, forms, design review and report', 15 + types * 5, 30 + types * 10]);
   const total = (i) => parts.reduce((n, p) => n + p[i], 0);
-  const span = (low, high) => { const [a, b] = [low, high].map((n) => Math.max(1, Math.round(n))); return a === b ? `about ${a} min` : `about ${a} to ${b} min`; };
+  const span = (low, high) => { const [a, b] = [low, high].map((n) => Math.max(1, Math.round(n))); if (b > 120) return `about ${(a / 60).toFixed(1)} to ${(b / 60).toFixed(1)} hours`; return a === b ? `about ${a} min` : `about ${a} to ${b} min`; };
+  const amount = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} million` : `${Math.round(n / 1e4) * 10},000`);
+  const tokens = opts.crossBrowser ? [150e3 + types * 100e3 + extra * 3e3, 300e3 + types * 200e3 + extra * 10e3] : [20e3 + pages * 10e3, 60e3 + pages * 40e3];
   return [
-    `- Pages: ${pages}`,
+    `- Pages: ${pages}${extra ? ` (${types} judged in full, one per page type; ${extra} more measured by the scripts)` : ''}`,
     ...opts.urls.slice(0, 10).map((u) => `  - ${u}`), ...(pages > 10 ? [`  - and ${pages - 10} more`] : []),
     `- Screenshots: ${shots} (${opts.browsers.map((name) => `${widthsFor(opts, name).length} widths in ${name}`).join(', ')})`,
     `- Time: ${span(total(1), total(2))}`, ...parts.map(([name, low, high]) => `  - ${name}: ${span(low, high)}`),
+    `- Tokens: about ${amount(tokens[0])} to ${amount(tokens[1])}`,
   ].join('\n');
 }
 
@@ -66,6 +70,8 @@ export function parseArgs(argv) {
     else if (a === '--widths') opts.widths = next().split(',').map(Number);
     else if (a === '--browsers') opts.browsers = next().split(',');
     else if (a === '--cross-browser') { opts.crossBrowser = true; opts.browsers = ['chromium', 'firefox', 'webkit']; }
+    else if (a === '--page-types') { opts.pageTypes = Number(next()); if (!(opts.pageTypes >= 1)) throw new Error('bad --page-types'); }
+    else if (a === '--resume') opts.resume = true;
     else if (a === '--color-scheme') opts.colorScheme = next();
     else if (a === '--max-links') opts.maxLinks = Number(next());
     else if (a === '--storage-state') opts.storageState = next();
@@ -333,7 +339,7 @@ async function scanHeaders(urls) {
       continue;
     }
     try {
-      const { stdout } = await run('npx', ['--yes', '--package', '@mdn/mdn-http-observatory@1', 'mdn-http-observatory-scan', host], { timeout: 180000, maxBuffer: 4e6 });
+      const { stdout } = await run('npx', ['--yes', '--package', '@mdn/mdn-http-observatory@1', 'mdn-http-observatory-scan', host], { timeout: 180000, maxBuffer: 4e6, shell: process.platform === 'win32' });
       const { scan, tests } = JSON.parse(stdout.slice(stdout.indexOf('{')));
       results.push({ host, grade: scan.grade, score: scan.score, failed: Object.entries(tests).filter(([, t]) => !t.pass).map(([name, t]) => ({ name, result: t.result })) });
     } catch (e) {
@@ -425,6 +431,12 @@ async function checkSiteFiles(context, urls) {
   return sites;
 }
 
+// Keep every element only where the whole design is compared. Elsewhere keep what a rule can still report, so 60 pages fit in one file.
+const trim = (r, full) => ({
+  elements: full ? r.elements : r.elements.filter((e) => e.text && (e.fontSize < 12 || (e.tag === 'p' && e.fontSize < 16))),
+  targets: r.width < 768 ? r.targets.filter((t) => Math.min(t.width, t.height) < 44) : [],
+});
+
 export async function capture(opts) {
   const playwright = await import('playwright');
   mkdirSync(join(opts.out, 'screenshots'), { recursive: true });
@@ -432,6 +444,11 @@ export async function capture(opts) {
   console.error(`estimate: ${estimate(opts)}`);
   const started = Date.now(), total = countShots(opts);
   let done = 0;
+  // Each finished page is saved at once, so a stopped run can go on with --resume.
+  const parts = join(opts.out, 'parts'), partOf = (name, index, width) => join(parts, `${name}-p${index + 1}-${width}.json`);
+  if (!opts.resume) rmSync(parts, { recursive: true, force: true });
+  mkdirSync(parts, { recursive: true });
+  const checkWidth = opts.widths.find((w) => w >= 1280) ?? opts.widths.at(-1);
   const left = () => (++done < total ? ` (${done}/${total}, about ${duration(((Date.now() - started) / done / 1000) * (total - done))} left)` : ` (${done}/${total})`);
   let links = { checked: 0, skipped: 0, broken: [], unverified: [] };
   let sites = [], externalLinks = null;
@@ -460,6 +477,11 @@ export async function capture(opts) {
     for (const [index, url] of opts.urls.entries()) {
       const widths = widthsFor(opts, name);
       for (const width of widths) {
+        const part = partOf(name, index, width);
+        if (existsSync(part)) {
+          const saved = JSON.parse(readFileSync(part, 'utf8'));
+          if (saved.url === url) { pages.push(saved); console.error(`kept ${name} ${width} ${url}${left()}`); continue; }
+        }
         const context = await newContext(width);
         const page = await context.newPage();
         const consoleErrors = [], failedRequests = [], thirdParty = new Set();
@@ -478,13 +500,13 @@ export async function capture(opts) {
           // Nothing has been clicked, so these exist before any consent choice.
           const cookies = (await context.cookies()).map((c) => ({ name: c.name, domain: c.domain }));
           const vitals = await page.evaluate(() => window.__vitals);
-          const screenshot = join('screenshots', `${name}-p${index + 1}-${width}.png`);
+          const screenshot = posix.join('screenshots', `${name}-p${index + 1}-${width}.png`);
           await loadLazyImages(page);
           await page.screenshot({ path: join(opts.out, screenshot), fullPage: true, animations: 'disabled' });
           const record = { url, width, browser: name, status: response?.status() ?? null, robotsHeader: response?.headers()['x-robots-tag'] ?? '', screenshot, consoleErrors, failedRequests, thirdParty: [...thirdParty].filter((h) => !own.has(baseDomain(h))), cookies, vitals, ...data };
           // One width in one browser is enough for checks that do not depend on layout. Safari also skips links when
           // tabbing by default, so a keyboard pass there would report false problems.
-          if (name === opts.browsers[0] && width === (opts.widths.find((w) => w >= 1280) ?? opts.widths.at(-1))) {
+          if (name === opts.browsers[0] && width === checkWidth) {
             record.axe = await runAxe(page);
             record.hover = await noHoverChange(page);
             record.keyboard = await keyboardPass(page);
@@ -495,6 +517,8 @@ export async function capture(opts) {
               return file;
             });
           }
+          Object.assign(record, trim(record, name === opts.browsers[0] && (width === checkWidth || !opts.widths.some((w) => w >= 1280))));
+          writeFileSync(part, JSON.stringify(record));
           pages.push(record);
           console.error(`ok ${name} ${width} ${url}${left()}`);
         } catch (e) {
@@ -517,6 +541,7 @@ export async function capture(opts) {
   const headers = opts.headers ? await scanHeaders(opts.urls) : null;
   const result = { capturedAt: new Date().toISOString(), urls: opts.urls, widths: opts.widths, pages, links, externalLinks, sites, headers, failures };
   writeFileSync(join(opts.out, 'styles.json'), JSON.stringify(result));
+  if (!failures.length) rmSync(parts, { recursive: true, force: true });
   return result;
 }
 
@@ -525,7 +550,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   try {
     opts = parseArgs(process.argv.slice(2));
   } catch (e) {
-    console.error(`${e.message}\nusage: capture.mjs <url...> [--config f] [--out dir] [--widths 320,1440] [--browsers chromium,firefox,webkit] [--cross-browser] [--color-scheme dark] [--max-links n] [--storage-state f] [--external-links] [--headers] [--estimate]`);
+    console.error(`${e.message}\nusage: capture.mjs <url...> [--config f] [--out dir] [--widths 320,1440] [--browsers chromium,firefox,webkit] [--cross-browser] [--color-scheme dark] [--max-links n] [--storage-state f] [--external-links] [--headers] [--resume] [--estimate [--page-types n]]`);
     process.exit(2);
   }
   if (opts.estimate) {

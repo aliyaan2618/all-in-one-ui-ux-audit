@@ -10,6 +10,7 @@ const isLocal = (url) => /^(localhost|127\.|\[::1\]|10\.|192\.168\.)|\.(test|loc
 export function starter(dir) {
   const data = read(dir, 'styles.json'), measured = read(dir, 'findings.json'), pressed = read(dir, 'press.json');
   if (!data || !measured) throw new Error('Run capture.mjs and analyze.mjs on this folder first.');
+  const paths = [...new Set(data.pages.map((p) => new URL(p.url).pathname))];
   const urls = [...new Set(data.pages.map((p) => p.url))], local = isLocal(urls[0]);
   const widths = (name) => [...new Set(data.pages.filter((p) => p.browser === name).map((p) => p.width))];
   const todo = (detail) => ({ status: detail ? 'partial' : 'not run', ...(detail ? { detail } : {}), blocker: 'unfinished', why: 'Not done yet.', how: 'Run it now.' });
@@ -20,13 +21,20 @@ export function starter(dir) {
   const drafts = new Map();
   for (const f of measured.findings.filter((f) => f.status !== 'solved')) {
     const rule = ruleId(f.rule), draft = drafts.get(rule);
-    if (draft) { draft.also.push(cut(`${f.page}: ${f.evidence}`, 200)); continue; }
+    const page = f.page === 'site' ? 'all pages' : new URL(f.page).pathname;
+    if (draft) {
+      if (!draft.page.includes(page)) draft.page.push(page);
+      if (draft.also.length < 20) draft.also.push(cut(`${page}: ${f.evidence}`, 200));
+      continue;
+    }
     drafts.set(rule, {
       id: String(drafts.size + 1), draft: true, severity: f.severity, title: cut(`Fails: ${RULES[rule]?.[1] ?? rule}`, 60), evidence: cut(f.evidence, 160), fix: cut(f.fix, 120),
-      page: f.page === 'site' ? 'whole site' : new URL(f.page).pathname, width: f.widths, browsers: f.browsers ?? [], tests: [rule],
+      page: [page], width: f.widths, browsers: f.browsers ?? [], tests: [rule],
       link: [{ label: 'Page', url: f.link ?? urls[0] }], ...(f.screenshot ? { screenshot: f.screenshot } : {}), status: 'open', also: [],
     });
   }
+
+  for (const d of drafts.values()) if (d.page.length === paths.length && paths.length > 1) d.page = ['all pages'];
 
   const results = {};
   for (const t of TESTS) if (!t.scripted && !t.id.startsWith('REG')) results[t.id] = { status: 'todo', test: t.name };
@@ -43,7 +51,8 @@ export function starter(dir) {
   if (local && results['security-header']) results['security-header'] = header;
   const ext = data.externalLinks;
   return {
-    title: `UI/UX audit: ${local ? basename(new URL(urls[0]).pathname) || new URL(urls[0]).host : new URL(urls[0]).host}`, site: urls[0], date: data.capturedAt.slice(0, 10), build: '',
+    title: `UI/UX audit: ${local && urls.length === 1 ? basename(new URL(urls[0]).pathname) || new URL(urls[0]).host : new URL(urls[0]).host}`, site: urls[0], date: data.capturedAt.slice(0, 10), build: '',
+    ...(paths.length > 1 ? { pages: paths.map((path) => ({ path, type: '', judged: false })) } : {}),
     summary: [], top: [], findings: [...drafts.values()],
     checks: {
       chromium: widths('chromium').length ? { status: 'run', detail: seen('chromium') } : todo(), firefox: todo(seen('firefox')), webkit: todo(seen('webkit')),

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- The plan before each audit also gives a rough token count.
+- Sites with many pages: a page filter and a Pages card in the dashboard, one finding for a problem on many pages, and `--resume` after a stopped run. The report says which pages were judged and which were only measured.
+- Smaller capture files, so large sites fit.
+- Tested on Windows and macOS too.
+
 ## 0.1.6
 
 - Impeccable now installs with the plugin in Claude Code: only its skill, without its hooks.

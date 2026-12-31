@@ -18,7 +18,7 @@ A full website review usually means several separate tools: one for responsivene
 
 This skill does it in one go. You give it a URL, and one request:
 
-- finds the pages and picks one per template
+- finds the pages, tests all of them, and judges at least one of each type in full
 - takes screenshots at eight widths, from 320 to 2560px
 - measures colors, fonts, spacing, contrast, tap targets, links and metadata
 - scans the source code, when you have it, for problems that never show on the page
@@ -66,6 +66,10 @@ Needs Node 22.22 or later. The first run installs Playwright with Chromium, Fire
 ![The findings page: each problem has a marked screenshot, its fix, the test that caught it and a link. Solved ones show before and after](docs/images/findings.png)
 
 *Findings, with sample data.*
+
+Before it starts, the skill tells you how many pages it will test, about how long it will take and about how many tokens it will use. One page measured 40 minutes and about 390,000 tokens.
+
+On a site with many pages, the scripts test every page and the agent judges at least one of each type. You can filter the findings by page, and a stopped audit can go on where it left off.
 
 Every check that can run must run: the report is refused until each one is done or has a real reason, such as needing a phone or your sign-in. The report ends with one list of all 295 tests: pass, fail with a link to the finding, skipped, or couldn't run with the reason and how to run it.
 

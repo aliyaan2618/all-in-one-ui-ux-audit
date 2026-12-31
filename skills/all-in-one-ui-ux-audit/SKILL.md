@@ -33,12 +33,12 @@ A full audit runs every check that can run here. Saving time, "similar pages" or
 ## Workflow
 
 1. **Scope.** Get the URL. Ask only if missing. A request for one area ("only fonts") runs that area's row below.
-2. **Pages.** Read the sitemap and follow the navigation. List the routes before auditing. Audit every page the user put in scope. If they named none, take one page per template, say which routes that leaves out, and offer to add them. For local projects, find the running dev server (ports 3000, 5173, 8000, 8080, 4200, 4321, 1313).
-3. **Tell the user the plan, always.** Before capturing anything, send a short message in bullets with how many pages will be tested, which ones, and how long it will take. Get the figures from the script, which visits nothing:
+2. **Pages.** Read the sitemap and follow the navigation. List the routes before auditing. Take every page the user put in scope; if they named none, take all of them. Then sort the pages by type (home, product, article, form page). Run the scripts on every page. Judge at least one page of each type in full, plus every page where the scripts find something new. Say in the plan which pages those are. For local projects, find the running dev server (ports 3000, 5173, 8000, 8080, 4200, 4321, 1313).
+3. **Tell the user the plan, always.** Before capturing anything, send a short message in bullets with how many pages will be tested, which ones, how long it will take and how many tokens it will use. Get the figures from the script, which visits nothing:
    ```bash
-   node scripts/capture.mjs <url...> --cross-browser --estimate
+   node scripts/capture.mjs <url...> --cross-browser --estimate --page-types <number of page types>
    ```
-   Pass on its bullets. Add one if a production build is needed (usually 5 to 15 min more), one for pages found but left out, and one for what you need from the user. Say it is an estimate, then start without waiting for an answer. Tell the user again if it will take much longer.
+   Pass on its bullets. Add one if a production build is needed (usually 5 to 15 min more), one for pages found but left out, and one for what you need from the user. Say that time and tokens are rough estimates, then start without waiting for an answer. If it is over 2 hours or 1 million tokens, wait for a yes, and offer to start with one page of each type. Tell the user again if it will take much longer.
 4. **Build, for a local project.** Copy the project to another folder, so a running dev server is not overwritten, build and serve it there, and use that address for every script. Use the project's own build command, but read it first and leave out steps that deploy or notify. In the report, `site` is the address the user gave, and `build` says that a production copy of which commit was tested. If the build fails, use the dev server and mark `speed` as `tool-failed`. Delete the copy afterwards.
 5. **Capture.** Run these from the folder that holds this `SKILL.md`. Once: `(cd scripts && npm install && npx playwright install chromium firefox webkit)`. Then:
    ```bash
@@ -46,7 +46,8 @@ A full audit runs every check that can run here. Saving time, "similar pages" or
    node scripts/analyze.mjs <report-dir>
    ```
    Options: `--config audit.config.json`, `--widths 320,375,1440`, `--browsers chromium,firefox,webkit`, `--color-scheme dark`. On Linux, WebKit may need system libraries: `npx playwright install --with-deps webkit` asks for the user's admin password, so let them run it. Run captures one after another.
-   - `--cross-browser`: part of every full audit. Chromium visits all widths; Firefox and WebKit, the engine Safari uses, visit 375, 768 and 1440. If an engine cannot start, list it as not tested. WebKit is not Safari itself: say so. Leave the option out when the user asks for one area or a quick check.
+   - `--cross-browser`: part of every full audit. Chromium visits all widths; Firefox and WebKit, the engine Safari uses, visit 375, 768 and 1440. If an engine cannot start, list it as not tested. WebKit is not Safari itself: say so. Leave the option out when the user asks for one area.
+   - `--resume`: go on after a stopped run, with the same command and folder. `press.mjs` and `modes.mjs` have it too.
    - `--external-links`: check links to other sites (uses `lychee` if installed).
    - `--headers`: grade security headers with MDN HTTP Observatory. Public hosts only, needs Node 24.
    - `--storage-state auth-state.json`: audit signed-in pages. The user runs `node scripts/login.mjs <login-url>` and signs in themselves; never type their password. Delete the file afterwards.
@@ -156,7 +157,8 @@ When it is complete, run `node scripts/report.mjs <report-dir>`. It writes `repo
 - **Verdict:** the script sets it from the open findings, first match wins: **Fail** (any Critical or High), **Incomplete** (a check is unfinished or its tool failed), **Conditional** (only Medium or Low), **Pass**.
 - **Always High when they are real:** console errors, 5xx responses, layout collapse (`overflow-x`, `clipped-text` or `vertical-text`) and axe critical or serious hits. Not real: errors that only happen because the address is local, and content hidden from everyone (`aria-hidden` and not readable). A WCAG AA failure in a minor place, such as one pale hint, can be Medium.
 - **Top:** at most five. Do not pad.
-- **Findings:** a shared cause is one finding with the number of places.
+- **Findings:** a shared cause is one finding, not one per page. `page` is a path, a list of paths, or `"all pages"`.
+- **Pages:** with more than one page, `pages` lists each one: `{ "path": "/blog/a", "type": "article", "judged": true }`. `judged` is true only for a page you went through yourself. The script stops if a type has no judged page. In a pass, name the pages you checked when it was not all of them.
 - **Link:** every finding needs one, or the script stops. Link the page, at the element's id where it has one. When you have the source and its repository is online, also link the code line at a pushed commit.
 
 A check you did not run is "not run", never "passed". Never claim WCAG conformance without both the automated scan and a manual keyboard pass.

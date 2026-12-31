@@ -148,5 +148,33 @@ test('the plan names the pages and the time in bullets', () => {
   const text = plan(parseArgs(['http://a/', 'http://b/', '--cross-browser']));
   assert.match(text, /^- Pages: 2\n  - http:\/\/a\/\n  - http:\/\/b\/\n- Screenshots: 28 /);
   assert.match(text, /\n- Time: about \d+ to \d+ min\n/);
+  assert.match(text, /\n- Tokens: about 350,000 to 700,000$/);
+  const many = plan(parseArgs([...Array(60)].map((_, i) => `http://a/${i}`).concat('--cross-browser', '--page-types', '5')));
+  assert.match(many, /^- Pages: 60 \(5 judged in full/);
+  assert.match(many, /- Time: about [\d.]+ to [\d.]+ hours/);
   assert.ok(text.split('\n').every((l) => /^ *- /.test(l)));
+});
+
+test('a stopped capture goes on with --resume and keeps what it had', async () => {
+  let hits = 0, down = false;
+  const server = createServer((req, res) => {
+    if (req.url === '/b' && down) return req.socket.destroy();
+    if (req.url === '/a') hits++;
+    res.writeHead(200, { 'content-type': 'text/html' }).end('<!DOCTYPE html><html lang="en"><title>T</title><p>Hello</p></html>');
+  });
+  await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
+  const base = `http://127.0.0.1:${server.address().port}`, out = mkdtempSync(join(tmpdir(), 'resume-'));
+  const args = [`${base}/a`, `${base}/b`, '--widths', '1280', '--max-links', '0', '--out', out];
+  try {
+    down = true;
+    assert.equal((await capture(parseArgs(args))).failures.length, 1);
+    down = false;
+    const before = hits, data = await capture(parseArgs([...args, '--resume']));
+    assert.deepEqual([data.pages.map((p) => new URL(p.url).pathname), data.failures.length, hits - before], [['/a', '/b'], 0, 0]);
+    assert.ok(!existsSync(join(out, 'parts')));
+    assert.match(data.pages[0].screenshot, /^screenshots\/chromium-p1-1280\.png$/);
+  } finally {
+    server.close();
+    rmSync(out, { recursive: true, force: true });
+  }
 });
