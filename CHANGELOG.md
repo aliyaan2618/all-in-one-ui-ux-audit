@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.7
 
 - The plan before each audit also gives a rough token count.
 - Sites with many pages: a page filter and a Pages card in the dashboard, one finding for a problem on many pages, and `--resume` after a stopped run. The report says which pages were judged and which were only measured.
