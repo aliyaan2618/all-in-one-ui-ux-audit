@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.9
 
 - The report filters findings by kind of issue: design, usability, accessibility, responsive, content, bugs, speed, SEO and code, privacy and security. Each finding shows its kinds.
 
