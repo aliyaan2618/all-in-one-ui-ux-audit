@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Every audit asks for your approval first. It shows the time, the tokens, how many browsers run at once and whether the Claude cloud can help. The script refuses to start without it.
+- Less waiting: the agent judges the screenshots while buttons, forms and speed are still being tested.
+- Strong computers run up to 4 browsers at once, chosen from the processor and free memory. Most stay at 2, weak ones at 1.
+- Public sites with 30 pages or more can be measured in two parts, one on your computer and one in a Claude cloud session, and merged (`merge.mjs`).
+
 ## 0.1.7
 
 - The plan before each audit also gives a rough token count.

@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { cropAround, render } from './html.mjs';
 import { apply } from './answers.mjs';
 import { measurements } from './measured.mjs';
-import { starter } from './start.mjs';
+import { early, starter } from './start.mjs';
 import { wording } from './previous.mjs';
 import { NEEDS, REMOVED, TESTS, canon, idsOf, mayBeSkipped, ruleId } from './tests.mjs';
 
@@ -263,10 +263,11 @@ export function toHtml(r, dir = '.', measured) {
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const [dir, flag] = process.argv.slice(2);
-  if (!dir || (flag && !['--unfinished', '--start'].includes(flag))) {
+  if (!dir || (flag && !['--unfinished', '--start', '--look'].includes(flag))) {
     console.error('usage: report.mjs <report-dir> --start          (writes a first report.json from the measurements)\n       report.mjs <report-dir> [--unfinished]   (reads answers.json or report.json, writes report.md and report.html)');
     process.exit(2);
   }
+  if (flag === '--look') { writeFileSync(join(dir, 'look.md'), early(dir)); console.log(join(dir, 'look.md')); process.exit(0); }
   if (flag === '--start') {
     const target = join(dir, 'report.json');
     if (existsSync(target)) { console.error(`${target} exists already. Edit it, or delete it to start over.`); process.exit(1); }

@@ -1,3 +1,5 @@
+import { availableParallelism, freemem, totalmem } from 'node:os';
+
 // Used by every script that opens a page: how to open it, when it is ready, and the helpers that run inside it.
 
 export const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\]|.+\.(localhost|test))$/;
@@ -24,6 +26,15 @@ export async function clearWay(page) {
   }).catch(() => false);
   if (found) { await page.locator('[data-audit-way]').first().click({ timeout: 2000 }).catch(() => {}); await page.waitForTimeout(500); }
   return found;
+}
+
+// How many browsers this computer can run at once without slowing the person down who works on it. Two is safe almost everywhere.
+export function power({ cores = availableParallelism(), total = totalmem() / 2 ** 30, free = freemem() / 2 ** 30, system = process.platform } = {}) {
+  if (cores <= 2 || total < 6) return 1;
+  // macOS counts its cache as used memory, so there only the total says something.
+  const room = system === 'darwin' ? total / 3 : free;
+  if (cores >= 12 && total >= 23 && room >= 8) return 4;
+  return cores >= 10 && total >= 15 && room >= 5 ? 3 : 2;
 }
 
 // Run the jobs with at most n at the same time.

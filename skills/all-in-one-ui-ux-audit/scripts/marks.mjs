@@ -53,7 +53,7 @@ export async function marks(dir) {
       if (shot && !/\/(chromium|firefox|webkit)-p\d+-\d+\.png$/.test(shot)) { cells.push({ f, file: shot, boxes: [] }); continue; }
       const text = [f.evidence, ...(f.also ?? [])].join(' ; '), own = data.pages.filter((p) => p.browser === main && [f.page].flat().some((x) => x === 'all pages' || x === new URL(p.url).pathname));
       const said = Number(f.evidence.match(/(\d{3,4})(?:px|x\d)/)?.[1]), wanted = own.some((p) => p.width === said) ? said : [f.width ?? []].flat().includes(1440) || ![f.width ?? []].flat().length ? 1440 : [f.width].flat().at(-1);
-      const home = own.toSorted((a, b) => Math.abs(a.width - wanted) - Math.abs(b.width - wanted))[0], page = home && await at(home.url, home.width);
+      const home = own.filter((p) => existsSync(join(dir, p.screenshot))).toSorted((a, b) => Math.abs(a.width - wanted) - Math.abs(b.width - wanted))[0], page = home && await at(home.url, home.width);
       const boxes = page ? await page.evaluate(find, text).catch(() => []) : [], [w, h] = home ? size(join(dir, home.screenshot)) : [0, 0], inside = boxes.filter((b) => b[0] + b[2] <= w + 2 && b[1] + b[3] <= h + 2);
       if (!inside.length) continue;
       f.screenshot = { file: home.screenshot, box: inside.length > 1 ? inside : inside[0] };

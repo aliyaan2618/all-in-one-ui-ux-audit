@@ -8,7 +8,7 @@ import { join, posix } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { contrastOn, decode } from './pixels.mjs';
-import { LOCAL, address, go, helpers, pool, settle } from './shared.mjs';
+import { LOCAL, address, power, go, helpers, pool, settle } from './shared.mjs';
 
 const run = promisify(execFile);
 
@@ -43,6 +43,13 @@ export function estimate(opts) {
 
 // What the user is told before an audit starts. A full audit is a --cross-browser run plus the button, speed and judged checks.
 // Time and tokens come from one measured full audit of one page: 36 minutes, 9 of them for the scripts, and about 460,000 tokens. The rest is scaled from it.
+const MANY = 30;
+export function cloud(opts) {
+  if (opts.urls.some((u) => LOCAL.test(new URL(u).hostname) || /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)|\.local$/.test(new URL(u).hostname))) return 'no, the site exists only on this computer or network';
+  if (opts.storageState) return 'no, your sign-in stays on this computer';
+  return opts.urls.length >= MANY ? 'yes, it can measure part of the pages while this computer does the rest. Needs a Claude plan with cloud sessions' : `possible, but no faster for fewer than ${MANY} pages`;
+}
+
 export function plan(opts) {
   const pages = opts.urls.length, shots = countShots(opts), types = Math.min(pages, opts.pageTypes ?? pages), extra = pages - types;
   const parts = [['Screenshots and measurements', (shots * 3 + 5) / 60, (shots * 30 + 180) / 60]];
@@ -56,12 +63,14 @@ export function plan(opts) {
     ...opts.urls.slice(0, 10).map((u) => `  - ${u}`), ...(pages > 10 ? [`  - and ${pages - 10} more`] : []),
     `- Screenshots: ${shots} (${opts.browsers.map((name) => `${widthsFor(opts, name).length} widths in ${name}`).join(', ')})`,
     `- Time: ${span(total(1), total(2))}`, ...parts.map(([name, low, high]) => `  - ${name}: ${span(low, high)}`),
+    `- Browsers at the same time: up to ${opts.parallel ?? power()}, on this computer`,
+    `- Claude cloud: ${cloud(opts)}`,
     `- Tokens: about ${amount(tokens[0])} to ${amount(tokens[1])}`,
   ].join('\n');
 }
 
 export function parseArgs(argv) {
-  const opts = { urls: [], browsers: ['chromium'], maxLinks: 200, parallel: 2 };
+  const opts = { urls: [], browsers: ['chromium'], maxLinks: 200 };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const next = () => {
@@ -643,7 +652,7 @@ export async function capture(opts) {
     // Speed, hover and keyboard are measured at one width with nothing else running, so the load does not bend the numbers.
     const alone = ([, , width]) => name === opts.browsers[0] && width === checkWidth;
     for (const job of jobs.filter(alone)) await visit(...job);
-    await pool(jobs.filter((job) => !alone(job)), opts.parallel, (job) => visit(...job));
+    await pool(jobs.filter((job) => !alone(job)), opts.parallel ?? power(), (job) => visit(...job));
     if (!sites.length) {
       const context = await newContext(1280);
       links = await checkLinks(context, pages, opts.maxLinks);

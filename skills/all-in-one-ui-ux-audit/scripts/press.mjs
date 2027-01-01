@@ -17,6 +17,7 @@ export function parseArgs(argv) {
     else if (a === '--browsers') opts.browsers = next().split(',');
     else if (a === '--width') opts.width = Number(next());
     else if (a === '--resume') opts.resume = true;
+    else if (a === '--parallel') opts.parallel = Number(next());
     else if (a === '--test-site') opts.hosts.push(next());
     else if (a.startsWith('--')) throw new Error(`unknown option ${a}`);
     else opts.urls.push(a);
@@ -73,7 +74,7 @@ export async function press(opts) {
   // Saved after every page, so a stopped run can go on with --resume.
   const results = opts.resume && existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')).filter((r) => !r.error) : [];
   const save = () => writeFileSync(file, JSON.stringify(results, null, 2));
-  await pool(opts.browsers, 2, async (name) => {
+  await pool(opts.browsers, opts.parallel ?? 2, async (name) => {
     if (opts.urls.every((url) => results.some((r) => r.browser === name && r.url === url))) return;
     let browser;
     try { browser = await playwright[name].launch(); } catch (e) {

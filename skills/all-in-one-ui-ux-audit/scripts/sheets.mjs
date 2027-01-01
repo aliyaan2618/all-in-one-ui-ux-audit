@@ -61,15 +61,17 @@ export function plan(dir) {
   return sheets;
 }
 
-export async function makeSheets(dir) {
+export async function makeSheets(dir, add = false) {
   const { chromium } = await import('playwright');
   const out = join(dir, 'sheets'), temporary = join(dir, '.sheet.html');
   mkdirSync(out, { recursive: true });
-  for (const f of readdirSync(out)) if (f.endsWith('.png')) rmSync(join(out, f));
+  // With --add, sheets that are there already stay as they are: the agent may be looking at them.
+  if (!add) for (const f of readdirSync(out)) if (f.endsWith('.png')) rmSync(join(out, f));
   const browser = await chromium.launch(), made = [];
   try {
     const page = await browser.newPage({ viewport: { width: SIDE, height: SIDE } });
     for (const s of plan(dir)) {
+      if (add && existsSync(join(out, `${s.name}.png`))) continue;
       const { html } = sheet(s.cells, s.columns, s.rows);
       writeFileSync(temporary, `<!DOCTYPE html><meta charset="utf-8"><style>body{margin:0;display:flex;flex-wrap:wrap;align-items:flex-start;gap:${GAP}px;width:${SIDE}px;background:#777;font:600 13px/${LABEL}px sans-serif}figure{margin:0;overflow:hidden;background:#fff}figcaption{height:${LABEL}px;padding:0 6px;background:#111;color:#fff;white-space:nowrap;overflow:hidden}div{overflow:hidden}img{display:block}</style>${html}`);
       await page.goto(pathToFileURL(temporary).href, { waitUntil: 'load' });
@@ -87,8 +89,8 @@ export async function makeSheets(dir) {
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const dir = process.argv[2];
   if (!dir) {
-    console.error('usage: sheets.mjs <report-dir>   (run it after capture.mjs, modes.mjs and interact.mjs)');
+    console.error('usage: sheets.mjs <report-dir> [--add]   (run it after capture.mjs, modes.mjs and interact.mjs)');
     process.exit(2);
   }
-  for (const s of await makeSheets(dir)) console.log(`${s.file}\t${s.path}\t${s.title}`);
+  for (const s of await makeSheets(dir, process.argv.includes('--add'))) console.log(`${s.file}\t${s.path}\t${s.title}`);
 }

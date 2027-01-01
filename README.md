@@ -67,7 +67,7 @@ Needs Node 22.22 or later. The first run installs Playwright with Chromium, Fire
 
 *Findings, with sample data.*
 
-Before it starts, the skill tells you how many pages it will test, about how long it will take and about how many tokens it will use. One page measured 36 minutes and about 460,000 tokens, plus the time to build a local project.
+Nothing starts without your yes. First the skill shows how many pages it will test, about how long it takes, about how many tokens it uses, how many browsers run at once, and whether it can use the Claude cloud. One page measured 36 minutes and about 460,000 tokens, plus the time to build a local project.
 
 On a site with many pages, the scripts test every page and the agent judges at least one of each type. You can filter the findings by page, and a stopped audit can go on where it left off.
 

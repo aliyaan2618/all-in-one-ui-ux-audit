@@ -342,7 +342,7 @@ async function forms(page, open, reply, file, shots) {
 export async function interact(opts) {
   const playwright = await import('playwright'), results = [];
   mkdirSync(join(opts.out, 'screenshots'), { recursive: true });
-  await pool(opts.browsers, 2, async (name) => {
+  await pool(opts.browsers, opts.parallel ?? 2, async (name) => {
     let browser;
     try { browser = await playwright[name].launch(); } catch (e) { results.push({ browser: name, error: `could not start: ${e.message.split('\n')[0]}` }); return; }
     const lead = name === opts.browsers[0], store = memoryFor(name);

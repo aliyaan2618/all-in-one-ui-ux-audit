@@ -1,7 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { steps } from '../skills/all-in-one-ui-ux-audit/scripts/audit.mjs';
+import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { groups, steps } from '../skills/all-in-one-ui-ux-audit/scripts/audit.mjs';
 
+const { power } = await import('../skills/all-in-one-ui-ux-audit/scripts/shared.mjs');
 const names = (r) => r.list.map(([script]) => script);
 
 test('runs every script on localhost, in order', () => {
@@ -29,4 +33,23 @@ test('passes on the source and the earlier audit, and leaves out what cannot sig
 test('refuses a run without a URL or a value', () => {
   assert.throws(() => steps([]), /at least one URL/);
   assert.throws(() => steps(['http://localhost/', '--out']), /--out needs a value/);
+});
+
+test('nothing starts without approval, and the plan names the four facts', () => {
+  const script = fileURLToPath(new URL('../skills/all-in-one-ui-ux-audit/scripts/audit.mjs', import.meta.url)), ask = (...args) => spawnSync(process.execPath, [script, ...args], { encoding: 'utf8' });
+  const local = ask('http://localhost:9/', '--out', 'no-such-folder', '--parallel', '2');
+  assert.equal(local.status, 3);
+  for (const text of [/NOT STARTED/, /- Time: about/, /- Tokens: about/, /- Browsers at the same time: up to 2/, /- Claude cloud: no, the site exists only/]) assert.match(local.stdout, text);
+  assert.ok(!existsSync('no-such-folder'));
+  assert.match(ask(...Array.from({ length: 30 }, (_, i) => `https://example.com/${i}`)).stdout, /Claude cloud: yes/);
+});
+
+test('the parts together are the whole audit, and never more browsers than allowed', () => {
+  const all = steps(['http://localhost:3000/', '--out', 'no-such-folder']);
+  assert.deepEqual(names(steps(['http://localhost:3000/', '--out', 'no-such-folder', '--part', 'look'])), ['capture.mjs', 'analyze.mjs', 'sheets.mjs', 'report.mjs']);
+  assert.throws(() => steps(['http://localhost:3000/', '--out', 'no-such-folder', '--part', 'rest']), /holds no pages yet/);
+  const cost = { 'modes.mjs': 1, 'probe.mjs': 1, 'press.mjs': 2, 'interact.mjs': 2 };
+  for (const n of [1, 2, 3, 4]) for (const g of groups(all.list, n)) { assert.ok(g.length === 1 || g.reduce((sum, [s]) => sum + cost[s], 0) <= n); if (g.some(([s]) => s === 'quality.mjs')) assert.equal(g.length, 1, 'speed is measured alone'); }
+  const small = { cores: 8, total: 31, free: 11, system: 'linux' };
+  assert.deepEqual([power(small), power({ ...small, cores: 16, free: 20 }), power({ ...small, cores: 16, free: 2 }), power({ ...small, cores: 2 })], [2, 4, 2, 1]);
 });

@@ -1,5 +1,6 @@
 // Writes the first report.json from what the scripts measured, so the agent only confirms, judges and fills gaps.
-import { basename } from 'node:path';
+import { existsSync } from 'node:fs';
+import { basename, join } from 'node:path';
 import { draftLines, groupOf, titleOf } from './answers.mjs';
 import { measurements, read } from './measured.mjs';
 import { oldFindings } from './previous.mjs';
@@ -107,6 +108,7 @@ export function starter(dir) {
     },
     looked: [], captured: data.capturedAt, results, dropped,
   };
+  for (const d of drafts.values()) if (typeof d.screenshot === 'string' && !existsSync(join(dir, d.screenshot))) { const other = data.pages.find((p) => d.page.includes(new URL(p.url).pathname) && existsSync(join(dir, p.screenshot))); if (other) d.screenshot = other.screenshot; else delete d.screenshot; }
   const settled = (id) => results[id] || measured.probe[id] || measured.carried[id] || [...carried, ...drafts.values()].some((f) => [f.tests].flat().map((t) => canon(ruleId(t))).includes(id));
   const facts = { ...measured.facts, ...interactionFacts(measured.tried) };
   const names = (list) => (list.length > 2 ? `${list.slice(0, 2).join(', ')} and ${list.length - 2} more` : list.join(' and '));
@@ -122,7 +124,7 @@ export function starter(dir) {
   ];
   const open = TESTS.filter((t) => !settled(t.id) && (!t.scripted || reasons[t.id]));
   report.todo = open.map((t) => t.id);
-  return { report, checklist: checklist(open, draftLines(report.findings), reasons, facts, notes, quality ? toLines(quality) : []) };
+  return { report, checklist: checklist(open, draftLines(report.findings), reasons, facts, notes, quality ? toLines(quality) : [], existsSync(join(dir, 'look.md'))) };
 }
 
 function qualityChecks(q, todo, notRun) {
@@ -161,9 +163,20 @@ function interactionFacts(rows) {
   return facts;
 }
 
+// These questions are answered from the pictures of the capture, so they can be asked while buttons and forms are still being tested.
+export const EARLY = ['first-screen', 'same-look', 'made-for-this', 'reading', 'words', 'trust'];
+export function early(dir) {
+  const data = read(dir, 'styles.json'), one = new Set(data.pages.map((p) => p.url)).size === 1;
+  return [
+    '# Look first', '', 'The scripts are still testing buttons, dialogs, forms and speed. Judge these groups now from the sheets, and keep your notes. `checklist.md` comes later. It adds what was measured for these tests and everything else. Write nothing yet, and start no browser of your own.', '',
+    ...EARLY.flatMap((k) => [`## ${GROUPS[k][0]} (\`${k}\`)`, '', ...GROUPS[k][1].filter((id) => !(one && ['LAY-05', 'LNK-08'].includes(id))).map((id) => `- **${id}** ${TESTS.find((t) => t.id === id).text}`), '']),
+  ].join('\n');
+}
+
 // The only list the agent has to read: the tests that still need a result, in full, grouped by area, with what was measured.
-function checklist(tests, drafts, reasons, facts, notes, quality) {
-  const line = (t) => `- **${t.id}** ${t.text ?? `${t.name}. ${reasons[t.id]}.`}${facts[t.id] ? `\n  Measured: ${facts[t.id]}` : ''}`, alone = tests.filter((t) => !groupOf(t.id));
+function checklist(tests, drafts, reasons, facts, notes, quality, known) {
+  // What look.md already asked is only named here, with its measurement.
+  const line = (t) => `- **${t.id}** ${known && EARLY.includes(groupOf(t.id)) ? '(see look.md)' : t.text ?? `${t.name}. ${reasons[t.id]}.`}${facts[t.id] ? `\n  Measured: ${facts[t.id]}` : ''}`, alone = tests.filter((t) => !groupOf(t.id));
   return [
     `# ${tests.length} tests to do, and ${drafts.length} drafts to confirm`, '',
     'Everything you need is in this file and on the sheets. Write all answers once, in `answers.json`.', '',

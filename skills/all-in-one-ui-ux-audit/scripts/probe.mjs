@@ -533,10 +533,10 @@ export async function probe(list, out, { resume = false, parallel = 2 } = {}) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  const args = process.argv.slice(2), resume = args.includes('--resume'), at = args.indexOf('--out'), out = at < 0 ? 'audit-report' : args[at + 1], urls = args.filter((a, i) => /^https?:/.test(a) && i !== at + 1);
+  const args = process.argv.slice(2), many = Number(args[args.indexOf('--parallel') + 1]) || 2, resume = args.includes('--resume'), at = args.indexOf('--out'), out = at < 0 ? 'audit-report' : args[at + 1], urls = args.filter((a, i) => /^https?:/.test(a) && i !== at + 1);
   if (!urls.length || !out) { console.error('usage: probe.mjs <url...> [--out dir] [--resume]'); process.exit(2); }
   for (const [signal, code] of [['SIGINT', 130], ['SIGTERM', 143]]) process.once(signal, () => process.exit(code));
-  const results = await probe(urls, out, { resume });
+  const results = await probe(urls, out, { resume, parallel: args.includes('--parallel') ? many : 2 });
   for (const r of results) {
     const by = (s) => Object.entries(r.tests).filter(([, t]) => t.status === s);
     console.log(r.error ? `${r.url}: ${r.error}` : `${r.url}: ${by('pass').length} pass, ${by('fail').length} fail, ${by('skipped').length} nothing to test, ${Object.keys(r.facts).length} measured for judging`);
