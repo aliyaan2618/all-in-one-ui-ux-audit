@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The report filters findings by kind of issue: design, usability, accessibility, responsive, content, bugs, speed, SEO and code, privacy and security. Each finding shows its kinds.
+
 ## 0.1.8
 
 - Every audit asks for your approval first. It shows the time, the tokens, how many browsers run at once and whether the Claude cloud can help. The script refuses to start without it.

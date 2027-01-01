@@ -153,6 +153,22 @@ export const NEEDS = {
 // Everything else on a page can be looked at. Only these areas can have nothing to test for a reason a script cannot see.
 export const mayBeSkipped = (id) => !!NEEDS[id] || /^(FRM|SCN|STR|FLW|STA|CNV|LNK|REG)-/.test(id) || ['LAY-05', 'CLR-08', 'TYP-10', 'CMP-02', 'CMP-03', 'CMP-05', 'CMP-09', 'SRC-03', 'RSP-06', 'A11-09'].includes(id);
 
+// What kind of issue a failed test is, for the filter of the report. A problem can be of more than one kind.
+export const KINDS = { design: 'Design (UI)', usability: 'Usability (UX)', accessibility: 'Accessibility', responsive: 'Responsive', content: 'Content', bug: 'Bugs', speed: 'Speed', seo: 'SEO and code', privacy: 'Privacy and security' };
+const KIND_OF_AREA = {
+  Responsive: 'responsive', Color: 'design', Typography: 'design', 'Layout and spacing': 'design', Components: 'design', 'Visual polish': 'design', 'AI tells': 'design', 'States and feedback': 'usability', 'User flows': 'usability', Scenarios: 'usability', Stress: 'bug',
+  Forms: 'usability', Content: 'content', Links: 'usability', Conversion: 'usability', Accessibility: 'accessibility', 'SEO and markup': 'seo', 'Speed, privacy and security': 'privacy', 'Visual regression': 'design',
+};
+const KIND_OF = {
+  'broken-image': 'bug', 'console-error': 'bug', 'console-warning': 'bug', 'failed-request': 'bug', 'broken-link': 'bug', 'broken-external-link': 'bug', buttons: 'bug', 'broken-anchor': 'bug', 'FLW-05': 'bug', 'soft-404': 'bug', 'bare-404': 'usability', 'lcp-slow': 'speed', 'cls-high': 'speed', speed: 'speed', 'STR-04': 'speed', 'STA-14': 'speed', 'RSP-22': 'speed',
+  'no-focus-style': 'accessibility', 'STA-09': 'accessibility', 'STA-10': 'accessibility usability', 'CLR-06': 'accessibility', 'CLR-07': 'accessibility', 'dark-contrast': 'accessibility', 'field-without-label': 'accessibility', 'RSP-15': 'accessibility responsive', 'text-zoom-overflow': 'accessibility', 'RSP-17': 'accessibility', 'target-size': 'accessibility responsive', 'zoom-blocked': 'accessibility responsive', 'motion-not-reduced': 'accessibility',
+  'web-quality': 'seo', 'STA-13': 'privacy', 'LNK-03': 'privacy', 'blank-without-rel': 'seo', 'FLW-14': 'privacy usability', 'no-title': 'seo', 'CMP-09': 'seo', 'code-scan': 'seo', impeccable: 'design', firefox: 'bug', webkit: 'bug', chromium: 'bug',
+};
+export function kindsOf(tests) {
+  const one = (t) => KIND_OF[t] ?? (ruleId(t) === 'axe' ? 'accessibility' : KIND_OF[canon(t)] ?? KIND_OF_AREA[RULES[t]?.[0] ?? TESTS.find((x) => x.id === canon(t))?.area]), found = new Set(tests.flatMap((t) => one(t)?.split(' ') ?? []));
+  return Object.keys(KINDS).filter((k) => found.has(k));
+}
+
 // Tests that one look or one try answers together. Each judged test is in exactly one group, twelve at most.
 export const GROUPS = {
   'first-screen': ['First screen and main button', 'POL-01 POL-02 POL-04 POL-05 LAY-10 RSP-09'.split(' ')],

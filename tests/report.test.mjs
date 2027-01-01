@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { starter } from '../skills/all-in-one-ui-ux-audit/scripts/start.mjs';
-import { MERGED, RULES, TESTS, ruleId } from '../skills/all-in-one-ui-ux-audit/scripts/tests.mjs';
+import { KINDS, MERGED, RULES, TESTS, kindsOf, ruleId } from '../skills/all-in-one-ui-ux-audit/scripts/tests.mjs';
 import { CHECKS, devicesOf, check, cropAround, results, toHtml, toMarkdown, unfinished, verdict } from '../skills/all-in-one-ui-ux-audit/scripts/report.mjs';
 
 const finding = (over = {}) => ({ id: '1', severity: 'High', title: 'Menu <b>', evidence: 'a | b', fix: 'Fix it', link: 'https://example.com/#menu', tests: ['A11-02'], ...over });
@@ -164,4 +164,15 @@ test('each finding knows its devices, and the page can filter by them', () => {
   const html = toHtml(report({ findings: [finding({ width: [375, 320] })] }), '.', measured());
   assert.match(html, /data-devices="phone"/);
   assert.match(html, /data-show="tablet"[^>]*>.*?Tablet <em>0<\/em>/s);
+});
+
+test('each test belongs to a kind of issue, and the page can filter by it', () => {
+  assert.deepEqual([...Object.keys(RULES), ...Object.keys(CHECKS).filter((k) => ['speed', 'buttons', 'impeccable', 'code-scan'].includes(k)), ...TESTS.map((t) => t.id)].filter((id) => !kindsOf([id]).length), []);
+  assert.deepEqual(kindsOf(['axe-color-contrast', 'tiny-text']), ['design', 'accessibility']);
+  assert.deepEqual([kindsOf(['broken-link']), kindsOf(['lcp-slow']), kindsOf(['cookies-before-consent']), kindsOf(['noindex'])], [['bug'], ['speed'], ['privacy'], ['seo']]);
+  const html = toHtml(report({ findings: [finding({ tests: ['lcp-slow'] })] }), '.', measured());
+  assert.match(html, /data-kinds="speed"/);
+  assert.match(html, /data-show="speed"[^>]*>Speed <em>1/);
+  assert.ok(!html.includes('data-show="seo"'), 'kinds without a finding are left out');
+  assert.equal(Object.keys(KINDS).length, 9);
 });

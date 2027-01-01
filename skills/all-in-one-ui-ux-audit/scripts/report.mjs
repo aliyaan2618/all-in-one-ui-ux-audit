@@ -8,7 +8,7 @@ import { apply } from './answers.mjs';
 import { measurements } from './measured.mjs';
 import { early, starter } from './start.mjs';
 import { wording } from './previous.mjs';
-import { NEEDS, REMOVED, TESTS, canon, idsOf, mayBeSkipped, ruleId } from './tests.mjs';
+import { KINDS, NEEDS, REMOVED, TESTS, canon, idsOf, kindsOf, mayBeSkipped, ruleId } from './tests.mjs';
 
 export { cropAround };
 
@@ -269,11 +269,11 @@ export function toMarkdown(r, measured) {
 const anchor = (f) => `finding-${String(f.id).replace(/[^\w-]/g, '-')}`;
 
 export function toHtml(r, dir = '.', measured) {
-  const view = (f) => ({ ...f, solved: f.status === 'solved', anchor: anchor(f), links: links(f), shots: shots(f.screenshot), after: shots(f.after), where: where(f), devices: devicesOf(f), pages: pagesOf(f), caught: caught(f) });
+  const view = (f) => ({ ...f, solved: f.status === 'solved', anchor: anchor(f), links: links(f), shots: shots(f.screenshot), after: shots(f.after), where: where(f), devices: devicesOf(f), kinds: kindsOf(list(f.tests)), pages: pagesOf(f), caught: caught(f) });
   const rows = results(r, measured).map((t) => (t.found ? { ...t, found: t.found.map(view) } : t));
   return render({
     title: r.title ?? 'UI/UX audit', date: r.date ?? '', build: r.build ?? '', site: r.site, summary: list(r.summary), pages: list(r.pages),
-    verdict: verdict(r), findings: sorted(r).map(view), top: top(r).map(view), rows, basis: basis(rows), markdown: toMarkdown(r, measured),
+    verdict: verdict(r), findings: sorted(r).map(view), top: top(r).map(view), rows, kinds: KINDS, basis: basis(rows), markdown: toMarkdown(r, measured),
   }, dir);
 }
 
