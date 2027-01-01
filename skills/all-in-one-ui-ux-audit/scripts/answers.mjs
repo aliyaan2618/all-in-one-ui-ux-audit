@@ -24,7 +24,16 @@ const list = (v) => (v === undefined || v === null || v === '' ? [] : Array.isAr
 // "1-4, 7" becomes 1, 2, 3, 4, 7. There is no "all": each number is a yes to one problem that was looked at.
 export const numbers = (v) => list(v).flatMap((x) => String(x).split(',')).map((x) => x.trim()).filter(Boolean).flatMap((x) => { const m = x.match(/^(\d+)\s*-\s*(\d+)$/); return m ? Array.from({ length: Math.max(0, m[2] - m[1] + 1) }, (_, i) => String(Number(m[1]) + i)) : [x]; });
 
-export function apply(drafts, answers) {
+// The place on the page under a box that was marked on a screenshot: the smallest one that holds its middle, or the next one above.
+export function placeOf(finding, places) {
+  const shot = list(finding.screenshot)[0], file = shot?.file ?? shot, box = Array.isArray(shot?.box?.[0]) ? shot.box[0] : shot?.box, page = places.find((p) => p.screenshot === file);
+  if (!page || !box) return null;
+  const x = box[0] + box[2] / 2, y = box[1] + box[3] / 2, holds = page.list.filter(([l, t, w, h]) => x >= l && x <= l + w && y >= t && y <= t + h).sort((a, b) => a[2] * a[3] - b[2] * b[3])[0];
+  const above = page.list.filter((p) => p[1] <= y).sort((a, b) => b[1] - a[1] || Math.abs(a[0] - x) - Math.abs(b[0] - x))[0], hit = holds ?? above;
+  return hit ? page.url.split('#')[0] + hit[4] : null;
+}
+
+export function apply(drafts, answers, places = []) {
   const report = structuredClone(drafts), errors = [], RANK = ['Critical', 'High', 'Medium', 'Low'], by = new Map(report.findings.map((f) => [String(f.id), f])), gone = new Set();
   const get = (id, what) => { const f = by.get(String(id)); if (!f) errors.push(`${what}: there is no draft ${id}`); return f; };
   for (const key of Object.keys(answers)) if (!['confirm', 'merge', 'change', 'drop', 'findings', 'answers', 'top', 'summary', 'looked', 'checks', 'pages', 'build', 'site', 'title'].includes(key)) errors.push(`answers.json: unknown key "${key}"`);
@@ -51,7 +60,7 @@ export function apply(drafts, answers) {
   report.findings = report.findings.filter((f) => !gone.has(f));
   let next = Math.max(0, ...drafts.findings.map((f) => Number(f.id) || 0));
   const paths = list(report.pages).length > 1 ? null : [new URL(report.site).pathname];
-  for (const f of list(answers.findings)) report.findings.push({ status: 'open', link: [{ label: 'Page', url: report.site }], ...(paths ? { page: paths } : {}), ...f, id: String(f.id ?? ++next) });
+  for (const f of list(answers.findings)) report.findings.push({ status: 'open', link: [{ label: 'Page', url: (f.at ? `${report.site.split('#')[0]}#:~:text=${encodeURIComponent(f.at).replace(/-/g, '%2D')}` : null) ?? placeOf(f, places) ?? report.site }], ...(paths ? { page: paths } : {}), ...f, id: String(f.id ?? ++next) });
   // One answer for a group counts for each of its tests that is still open, and never for one that failed or has its own answer.
   const own = new Set(Object.keys(answers.answers ?? {}).flatMap((k) => k.split(',').map((x) => x.trim()))), failed = new Set(report.findings.flatMap((f) => list(f.tests).map((t) => canon(ruleId(t)))));
   for (const [key, answer] of Object.entries(answers.answers ?? {})) {

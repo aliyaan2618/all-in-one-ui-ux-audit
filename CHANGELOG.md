@@ -4,6 +4,8 @@
 
 - Every audit asks for your approval first. It shows the time, the tokens, how many browsers run at once and whether the Claude cloud can help. The script refuses to start without it.
 - Less waiting: the agent judges the screenshots while buttons, forms and speed are still being tested.
+- The report filters findings by phone, tablet and desktop, and each finding shows its devices.
+- The Page button of a finding opens the page at the exact spot and highlights the text.
 - Strong computers run up to 4 browsers at once, chosen from the processor and free memory. Most stay at 2, weak ones at 1.
 - Public sites with 30 pages or more can be measured in two parts, one on your computer and one in a Claude cloud session, and merged (`merge.mjs`).
 

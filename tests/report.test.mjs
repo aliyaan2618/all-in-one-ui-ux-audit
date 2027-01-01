@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { starter } from '../skills/all-in-one-ui-ux-audit/scripts/start.mjs';
 import { MERGED, RULES, TESTS, ruleId } from '../skills/all-in-one-ui-ux-audit/scripts/tests.mjs';
-import { CHECKS, check, cropAround, results, toHtml, toMarkdown, unfinished, verdict } from '../skills/all-in-one-ui-ux-audit/scripts/report.mjs';
+import { CHECKS, devicesOf, check, cropAround, results, toHtml, toMarkdown, unfinished, verdict } from '../skills/all-in-one-ui-ux-audit/scripts/report.mjs';
 
 const finding = (over = {}) => ({ id: '1', severity: 'High', title: 'Menu <b>', evidence: 'a | b', fix: 'Fix it', link: 'https://example.com/#menu', tests: ['A11-02'], ...over });
 const solved = { status: 'solved', solvedBy: 'Tabbed through it again' };
@@ -148,4 +148,20 @@ test('one note can pass several tests, within reason', () => {
   assert.equal(results(report({ results: shared }), measured()).find((t) => t.id === ids[1]).note, 'Seen on the desktop sheet');
   assert.match(errors({ results: { ...rest, [ids.slice(0, 14).join(', ')]: 'Fine' } }), /at most 12 tests can share one note/);
   assert.match(errors({ results: { ...shared, 'POL-01, NOPE-1': 'Fine' } }), /there is no test "POL-01, NOPE-1"/);
+});
+
+test('each finding knows its devices, and the page can filter by them', () => {
+  const on = (over) => devicesOf({ title: 'A', evidence: 'B', tests: ['POL-01'], ...over }).join();
+  assert.equal(on({}), 'phone,tablet,desktop');
+  assert.equal(on({ width: [320, 375] }), 'phone');
+  assert.equal(on({ width: [768, 1440] }), 'tablet,desktop');
+  assert.equal(on({ width: [1280] }), 'phone,tablet,desktop', 'checked at one size only');
+  assert.equal(on({ evidence: '400 to 800px: text overlaps' }), 'phone,tablet');
+  assert.equal(on({ evidence: '667x375: the bar covers the button' }), 'phone');
+  assert.equal(on({ evidence: 'The text spans 1257px' }), 'phone,tablet,desktop', 'a size is not a screen');
+  assert.equal(on({ tests: ['target-comfort'] }), 'phone');
+  assert.equal(on({ width: [375], devices: ['desktop'] }), 'desktop');
+  const html = toHtml(report({ findings: [finding({ width: [375, 320] })] }), '.', measured());
+  assert.match(html, /data-devices="phone"/);
+  assert.match(html, /data-show="tablet"[^>]*>.*?Tablet <em>0<\/em>/s);
 });

@@ -198,6 +198,28 @@ export function helpers() {
     return Math.max(0, b.right - b.left) * Math.max(0, b.bottom - b.top) / Math.max(1, r.width * r.height);
   };
 
+  // An address that opens the page right at an element: its own id, its words, or the closest id or words before it.
+  // "#:~:text=" makes the browser scroll to a text and highlight it.
+  let plain = null;
+  const spot = (el) => {
+    plain ??= ` ${document.body.innerText.replace(/\s+/g, ' ').toLowerCase()} `;
+    const only = (e) => e.id && document.querySelectorAll(`[id="${CSS.escape(e.id)}"]`).length === 1, id = (e) => `#${encodeURIComponent(e.id)}`;
+    const said = (e) => {
+      const all = (e.innerText ?? '').trim().split('\n')[0].replace(/\s+/g, ' ').split(' ').filter(Boolean);
+      for (const n of [4, 7, 12]) { const t = all.slice(0, n).join(' '); if (t.length > 3 && t.length < 160 && plain.split(t.toLowerCase()).length === 2) return `#:~:text=${encodeURIComponent(t).replace(/-/g, '%2D')}`; if (all.length <= n) break; }
+      return null;
+    };
+    if (only(el)) return id(el);
+    const own = said(el);
+    if (own) return own;
+    const home = near(el, (p) => only(p) && p.getBoundingClientRect().height < innerHeight * 1.2);
+    if (home) return id(home);
+    // Document order: the last text that stands only once before this element.
+    const before = every('h1, h2, h3, h4, p, button, a, label, td, li', document.body).filter((e) => seen(e) && e.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING && !near(e, (p) => getComputedStyle(p).position === 'fixed')).slice(-40).reverse();
+    for (const e of before) { const t = only(e) ? id(e) : said(e); if (t) return t; }
+    return '';
+  };
+
   // Everything Tab should reach. A group of radio buttons is one stop.
   const stops = () => { const groups = new Set(); return every('a[href], button, input, select, textarea, summary, iframe, audio[controls], video[controls], [tabindex], [contenteditable=true]').filter((el) => {
     if (el.tabIndex < 0 || el.disabled || el.type === 'hidden' || el.closest('[inert]') || !el.checkVisibility({ visibilityProperty: true }) || !el.getClientRects().length) return false;
@@ -234,5 +256,5 @@ export function helpers() {
     const now = every().filter((el) => !before.has(el) && seen(el)), set = new Set(now);
     return now.filter((el) => !near(up(el), (p) => set.has(p))).map((el) => { const r = el.getBoundingClientRect(); return { el, area: r.width * r.height }; }).sort((a, b) => b.area - a.area);
   };
-  window.__audit = { sel, every, up, near, holds, seen, words, name, label, path, at, pinned, code, vivid, texts, overlaps, wide, cut, lost, share, stops, deep, movers, mark, fresh, swapped };
+  window.__audit = { sel, spot, every, up, near, holds, seen, words, name, label, path, at, pinned, code, vivid, texts, overlaps, wide, cut, lost, share, stops, deep, movers, mark, fresh, swapped };
 }

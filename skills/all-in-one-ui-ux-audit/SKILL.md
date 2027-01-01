@@ -123,7 +123,7 @@ Without `primaryColor` and `fonts` the script infers them, and the report must s
 - `confirm`: drafts that are right as they are. There is no "all": each number is a yes to a problem you looked at.
 - `merge`: drafts with one cause. The first leads, the others add their tests and pages.
 - `drop`: false alarms, each with its reason. `change`: new words or another severity for a draft. It counts as confirmed.
-- `findings`: what you found yourself. New numbers, the page and its link are filled in.
+- `findings`: what you found yourself. New numbers, the page and its link are filled in. The link opens the exact spot: it is taken from the box you mark. Without a box, add `"at"` with a few words that stand there on the page. Add `"devices": ["phone"]` (also `tablet`, `desktop`) when a problem shows only there and no width says so.
 - `answers`: one sentence for each group, up to 160 characters: what you saw, best the weakest point that still passes. Notes like "Fine" or "Seen on the sheets" are refused. A group answer never covers a test that failed or has its own answer. Give a test its own answer when the result needs one.
 
 `report.mjs` puts this together into `report.json`, `report.md` and `report.html`, a dashboard with an overview, the findings and all tests. The dashboard's layout, styles, charts, fonts and icons are already in `scripts/`: never write or restyle report HTML yourself, and do not edit the built files by hand. Give the user both paths.

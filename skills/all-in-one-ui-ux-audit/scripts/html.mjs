@@ -20,6 +20,7 @@ const STATUS = {
   'not run': ["Couldn't run", 'blocked', '#c97b00', '#eba93b'],
   done: ['Done', 'done', '#2f6fde', '#9dbcf3'],
 };
+const DEVICE = { phone: 'Phone', tablet: 'Tablet', desktop: 'Desktop' };
 const slug = (s) => s.toLowerCase().replace(/[^a-z]+/g, '-');
 
 const CSS = `
@@ -152,23 +153,26 @@ const SCRIPT = `
 document.documentElement.classList.add('js');
 const all = (s, from = document) => [...from.querySelectorAll(s)];
 const views = all('.view'), nav = all('.side a[data-go]'), search = document.querySelector('#search'), area = document.querySelector('#area'), page = document.querySelector('#page');
-const state = { findings: 'all', tests: 'all' };
+const state = { findings: 'all', tests: 'all', device: 'all' };
 const sets = { findings: all('.finding'), tests: all('.row') };
 const apply = () => {
   const q = search.value.trim().toLowerCase();
   for (const kind of ['findings', 'tests']) {
     let n = 0;
     for (const el of sets[kind]) {
-      const keep = (state[kind] === 'all' || el.dataset.keys.split(' ').includes(state[kind])) && (!q || el.textContent.toLowerCase().includes(q)) && (kind === 'findings' ? !page || page.value === 'all' || el.dataset.pages.split('|').some((p) => p === page.value || p === 'all pages') : area.value === 'all' || el.dataset.area === area.value);
+      const keep = (state[kind] === 'all' || el.dataset.keys.split(' ').includes(state[kind])) && (!q || el.textContent.toLowerCase().includes(q)) && (kind === 'tests' || state.device === 'all' || el.dataset.devices.split(' ').includes(state.device)) && (kind === 'findings' ? !page || page.value === 'all' || el.dataset.pages.split('|').some((p) => p === page.value || p === 'all pages') : area.value === 'all' || el.dataset.area === area.value);
       el.hidden = !keep;
       if (keep) n++;
     }
     for (const b of all('#filter-' + kind + ' button')) b.setAttribute('aria-pressed', String(b.dataset.show === state[kind]));
     document.querySelector('#shown-' + kind).textContent = n + ' of ' + sets[kind].length + ' shown';
   }
+  for (const b of devices) b.setAttribute('aria-pressed', String(b.dataset.show === state.device));
   for (const a of all('.area')) a.hidden = !a.querySelector('.row:not([hidden])');
 };
 for (const kind of ['findings', 'tests']) for (const b of all('#filter-' + kind + ' button')) b.addEventListener('click', () => { state[kind] = b.dataset.show; apply(); });
+const devices = all('#filter-device button');
+for (const b of devices) b.addEventListener('click', () => { state.device = b.dataset.show; apply(); });
 area.addEventListener('change', apply);
 page?.addEventListener('change', apply);
 search.addEventListener('input', () => { if (search.value && !state[current]) { const text = search.value; history.pushState(null, '', '#findings'); route(); search.value = text; search.focus(); } apply(); });
@@ -183,7 +187,7 @@ const route = () => {
   const target = document.getElementById(hash), [name, a, b] = hash.split('/');
   if (target?.matches('.finding, .row')) {
     const kind = target.matches('.finding') ? 'findings' : 'tests';
-    state[kind] = 'all'; area.value = 'all'; search.value = ''; if (page) page.value = 'all';
+    state[kind] = state.device = 'all'; area.value = 'all'; search.value = ''; if (page) page.value = 'all';
     go(kind); apply(); target.scrollIntoView();
   } else if (['overview', 'findings', 'tests', 'markdown'].includes(name)) {
     if (state[name]) { state[name] = a && !['area', 'page'].includes(a) ? a : 'all'; area.value = a === 'area' ? b : 'all'; if (page) page.value = a === 'page' ? decodeURIComponent(location.hash.split('/').slice(2).join('/')) : 'all'; }
@@ -243,12 +247,12 @@ function finding(f, dir) {
   const image = before.length && after.length
     ? `<div class="pair"><div><span>Before</span>${shot(before[0], f, dir, '#d92d20', 'Before screenshot')}</div><div><span>After</span>${shot(after[0], f, dir, '#1f9d63', 'After screenshot')}</div></div>`
     : before.map((s) => shot(s, f, dir, '#d92d20')).join('');
-  return `<article class="finding${f.solved ? ' solved' : ''}" id="${f.anchor}" data-keys="${f.solved ? 'solved' : `open ${f.severity}`}" data-pages="${esc(f.pages.join('|'))}">
-${image}<div class="body"><div class="tags"><span class="tag" style="background:${SEVERITY[f.severity]};color:#fff">${f.severity}</span>${f.solved ? `<span class="tag ok">${icon('pass', 16)}Solved</span>` : `<span class="tag">${icon('open', 16)}Open</span>`}</div>
+  return `<article class="finding${f.solved ? ' solved' : ''}" id="${f.anchor}" data-keys="${f.solved ? 'solved' : `open ${f.severity}`}" data-pages="${esc(f.pages.join('|'))}" data-devices="${f.devices.join(' ')}">
+${image}<div class="body"><div class="tags"><span class="tag" style="background:${SEVERITY[f.severity]};color:#fff">${f.severity}</span>${f.solved ? `<span class="tag ok">${icon('pass', 16)}Solved</span>` : `<span class="tag">${icon('open', 16)}Open</span>`}${f.devices.length < 3 ? f.devices.map((d) => `<span class="tag">${icon(d, 16)}${DEVICE[d]}</span>`).join('') : `<span class="tag">${['phone', 'tablet', 'desktop'].map((d) => icon(d, 16)).join('')}All devices</span>`}</div>
 <h3>${esc(f.id)}. ${rich(f.title)}</h3><p>${rich(f.evidence)}</p>
 <p class="fix">${icon(f.solved ? 'pass' : 'build', 20)}<span><b>${f.solved ? 'Rechecked:' : 'Fix:'}</b> ${rich(f.solved ? f.solvedBy : f.fix)}</span></p>
 <p class="caught"><b>Caught by:</b> ${f.caught.map((t) => `<a href="#test-${t.id}">${rich(t.name)}</a>`).join(', ')}</p>
-<div class="links">${f.links.map((l) => `<a class="btn" href="${esc(l.url)}">${esc(l.label)}${icon('external', 16)}</a>`).join('')}</div>
+<div class="links">${f.links.map((l) => `<a class="btn" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)}${icon('external', 16)}</a>`).join('')}</div>
 ${f.where ? `<p class="where">${rich(f.where)}</p>` : ''}${f.pages.length > 3 ? `<details class="where"><summary>Show the ${f.pages.length} pages</summary><ul>${f.pages.map((p) => `<li>${esc(p)}</li>`).join('')}</ul></details>` : ''}</div></article>`;
 }
 
@@ -337,6 +341,7 @@ ${blocked.length ? `<section class="card" style="grid-column:1 / -1"><header><di
 
 <section class="view" id="findings" aria-label="Findings"><h2>Findings</h2>
 ${pressed([['all', 'All', total, ''], ...severities.map(([s, n]) => [s, s, n, dot(SEVERITY[s])]), ...(solved ? [['solved', 'Solved', solved, icon('pass', 18)]] : [])], 'filter-findings', 'Filter findings', many ? `<select id="page" aria-label="Page"><option value="all">All pages</option>${m.pages.map((p) => `<option value="${esc(p.path)}">${esc(p.path)}</option>`).join('')}</select>` : '')}
+${pressed([['all', 'All devices', total, ''], ...Object.entries(DEVICE).map(([k, name]) => [k, name, findings.filter((f) => f.devices.includes(k)).length, icon(k, 18)])], 'filter-device', 'Filter findings by device')}
 <p class="shown" id="shown-findings" role="status">${total} of ${total} shown</p>
 <div class="cards">${findings.map((f) => finding(f, dir)).join('\n')}</div></section>
 

@@ -217,9 +217,25 @@ export function check(report, dir, measured) {
 const facts = (r) => [['Site', r.site], ['Date', r.date], ['Build', r.build]].filter(([, v]) => v);
 const sorted = (r) => [...r.findings].sort((a, b) => SEVERITY.indexOf(a.severity) - SEVERITY.indexOf(b.severity));
 const solvedCount = (r) => r.findings.filter((f) => f.status === 'solved').length;
+// Where a problem shows: on phones (under 768px), tablets (768 to 1023px) or desktops. With nothing that limits it, on all three.
+export const DEVICES = ['phone', 'tablet', 'desktop'];
+const ONLY = { phone: ['target-size', 'target-comfort', 'small-body-text', 'no-viewport-meta', 'zoom-blocked', 'RSP-03', 'RSP-06', 'RSP-14', 'FRM-03'], desktop: ['no-hover-style', 'RSP-10'] };
+const KNOWN = new Set([...Array.from({ length: 21 }, (_, i) => 320 + i * 80), 375, 667, 768, 1024, 1366, 2560]);
+export function devicesOf(f) {
+  const given = list(f.devices).filter((d) => DEVICES.includes(d)), kind = (w) => (w < 768 ? 'phone' : w < 1024 ? 'tablet' : 'desktop');
+  if (given.length) return DEVICES.filter((d) => given.includes(d));
+  const words = `${f.title} ${f.evidence}`;
+  if (/only on phones|\bon (an? )?(android |small |sideways )?phones?\b|landscape/i.test(words)) return ['phone'];
+  const widths = list(f.width).map(Number).filter(Boolean), said = [...words.matchAll(/\b(\d{3,4})(?:px|x\d{3,4}\b)/g)].map((m) => Number(m[1])).filter((w) => KNOWN.has(w)), range = [...words.matchAll(/\b(\d{3,4}) to (\d{3,4})px/g)].flatMap(([, a, b]) => [320, 768, 1024, 1440].filter((w) => w >= a && w <= b).concat(Number(a), Number(b)));
+  // Most rules are checked once, at one wide size. That says nothing about the other devices.
+  const at = widths.length > 1 || (widths.length && widths[0] < 1024) ? widths : [...said, ...range];
+  if (at.length) return DEVICES.filter((d) => at.some((w) => kind(w) === d));
+  const tests = list(f.tests), one = Object.keys(ONLY).find((d) => tests.length && tests.every((t) => ONLY[d].includes(t)));
+  return one ? [one] : DEVICES;
+}
 // A finding names one page, a list of pages, or "all pages".
 const pagesOf = (f) => list(f.page);
-const where = (f) => [pagesOf(f).length > 3 ? `${pagesOf(f).length} pages` : pagesOf(f).join(', '), list(f.width).map((w) => (typeof w === 'number' ? `${w}px` : w)).join(', '), list(f.browsers).join(', ')].filter(Boolean).join(' · ');
+const where = (f) => [pagesOf(f).length > 3 ? `${pagesOf(f).length} pages` : pagesOf(f).join(', '), list(f.width).map((w) => (typeof w === 'number' ? `${w}px` : w)).join(', '), list(f.browsers).join(', '), devicesOf(f).length < 3 ? devicesOf(f).join(' and ') : ''].filter(Boolean).join(' · ');
 const caught = (f) => [...new Set(list(f.tests).map(canon))].filter((id) => !RETIRED.has(id)).map((id) => TESTS.find((t) => t.id === id) ?? { id, name: CHECKS[id] ?? id });
 const top = (r) => list(r.top).map((id) => r.findings.find((f) => String(f.id) === String(id)));
 
@@ -253,7 +269,7 @@ export function toMarkdown(r, measured) {
 const anchor = (f) => `finding-${String(f.id).replace(/[^\w-]/g, '-')}`;
 
 export function toHtml(r, dir = '.', measured) {
-  const view = (f) => ({ ...f, solved: f.status === 'solved', anchor: anchor(f), links: links(f), shots: shots(f.screenshot), after: shots(f.after), where: where(f), pages: pagesOf(f), caught: caught(f) });
+  const view = (f) => ({ ...f, solved: f.status === 'solved', anchor: anchor(f), links: links(f), shots: shots(f.screenshot), after: shots(f.after), where: where(f), devices: devicesOf(f), pages: pagesOf(f), caught: caught(f) });
   const rows = results(r, measured).map((t) => (t.found ? { ...t, found: t.found.map(view) } : t));
   return render({
     title: r.title ?? 'UI/UX audit', date: r.date ?? '', build: r.build ?? '', site: r.site, summary: list(r.summary), pages: list(r.pages),
@@ -284,7 +300,8 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     if (!existsSync(kept)) writeFileSync(kept, JSON.stringify(report, null, 2));
     let answers;
     try { answers = JSON.parse(readFileSync(given, 'utf8')); } catch (e) { console.error(`answers.json is not valid JSON: ${e.message}`); process.exit(1); }
-    ({ report, errors: wrong } = apply(JSON.parse(readFileSync(kept, 'utf8')), answers));
+    const places = join(dir, 'places.json');
+    ({ report, errors: wrong } = apply(JSON.parse(readFileSync(kept, 'utf8')), answers, existsSync(places) ? JSON.parse(readFileSync(places, 'utf8')) : []));
   }
   const measured = measurements(dir);
   const errors = [...wrong, ...check(report, dir, measured)], todo = unfinished(report);
