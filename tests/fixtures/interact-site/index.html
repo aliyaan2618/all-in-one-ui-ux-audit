@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Interact</title><style>body{height:3000px;margin:0}#good::backdrop{background:#0008}body:has(dialog[open]){overflow:hidden}#bad{position:fixed;top:100px;background:#fff;border:1px solid}header div{display:none}header:hover div{display:block}</style></head>
+<body>
+<header><a href="#m">Menu</a><div><a href="#1">One</a><a href="#2">Two</a><a href="#3">Three</a></div></header>
+<button onclick="document.querySelector('#good').showModal()">Good dialog</button>
+<dialog id="good"><button onclick="this.closest('dialog').close()">Close</button></dialog>
+<button onclick="document.querySelector('#bad').hidden = false">Bad dialog</button>
+<div id="bad" role="dialog" aria-modal="true" hidden><button onclick="this.parentElement.hidden = true">Shut</button></div>
+<button onclick="document.querySelector('#plain').hidden = false">Plain window</button>
+<div id="plain" hidden style="position:fixed;inset:0;background:#0008"><div style="width:300px;margin:100px auto;background:#fff">Are you sure? <button onclick="this.closest('#plain').hidden = true">No</button></div></div>
+<div id="cookies" style="position:fixed;bottom:0;left:0;height:40px;overflow:hidden"><button onclick="this.parentElement.style.height = '1px'">Reject</button> <button>Allow all</button></div>
+<main><button aria-pressed="false" onclick="this.setAttribute('aria-pressed', true)">Cheap only</button> <a href="/other">Other page</a></main>
+<section><form id="good-form"><input type="email" required aria-label="Email"><button>Send</button><p role="alert"></p></form></section>
+<button onclick="fetch('/gone', { method: 'DELETE' })">Delete account</button>
+<section><form id="bad-form"><input type="text" aria-label="Name" oninput="this.form.querySelector('b').textContent = this.value.length + '/500'"><b>0/500</b><button>Go</button></form></section>
+<section><form id="far-form"><input type="email" aria-label="Far"><button>Join</button><p role="status"></p></form></section>
+<script>
+fetch('/ping', { method: 'POST' }); setInterval(() => fetch('/ping', { method: 'POST' }).catch(() => {}), 700);
+document.querySelector('#far-form').addEventListener('submit', (e) => { e.preventDefault(); fetch('https://forms.other.test/join', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).then((r) => { document.querySelector('#far-form p').textContent = r.ok ? 'Joined' : 'Failed'; }, () => { document.querySelector('#far-form p').textContent = 'Offline'; }); });
+const good = document.querySelector('#good-form'), note = good.querySelector('p'), send = good.querySelector('button');
+good.addEventListener('input', () => { note.textContent = ''; });
+good.addEventListener('submit', async (e) => { e.preventDefault(); if (send.disabled) return; send.disabled = true; try { const r = await fetch('/api', { method: 'POST' }); note.textContent = r.ok ? 'Thank you' : 'Try again later'; } catch { note.textContent = 'You are offline'; } send.disabled = false; });
+document.querySelector('#bad-form').addEventListener('submit', (e) => { e.preventDefault(); fetch('/api', { method: 'POST' }).catch(() => {}); });
+</script>
+</body>
+</html>

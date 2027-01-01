@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { mkdtempSync, readFileSync, rmSync, existsSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, existsSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { capture, estimate, parseArgs, plan, widthsFor } from '../skills/all-in-one-ui-ux-audit/scripts/capture.mjs';
+import { plan as sheetPlan } from '../skills/all-in-one-ui-ux-audit/scripts/sheets.mjs';
 import { compareImages } from '../skills/all-in-one-ui-ux-audit/scripts/compare.mjs';
 import { analyze, markSolved, toMarkdown, contrast, family, passingColor, parseColor } from '../skills/all-in-one-ui-ux-audit/scripts/analyze.mjs';
 
@@ -29,7 +30,13 @@ async function audit(site, flags = []) {
 }
 
 test('finds every planted defect', async () => {
-  const rules = new Set((await audit('broken-site')).map((f) => f.rule));
+  const found = await audit('broken-site'), rules = new Set(found.map((f) => f.rule)), says = (rule, text) => assert.ok(found.some((f) => f.rule === rule && JSON.stringify(f).includes(text)), `${rule} should name ${text}`);
+  says('tiny-text', '7px');
+  says('paste-blocked', '#code');
+  says('field-without-label', 'only for screen readers');
+  says('broken-anchor', 'lead nowhere');
+  says('axe-color-contrast', '#faint');
+  for (const rule of ['vertical-text', 'distorted-image', 'blank-without-rel', 'cls-high', 'h1-count']) assert.ok(rules.has(rule), rule);
   const expected = [
     'overflow-x', 'clipped-text', 'target-size', 'tiny-text', 'broken-image', 'no-viewport-meta', 'no-title',
     'no-lang', 'duplicate-id', 'placeholder-text', 'broken-anchor', 'broken-link', 'heading-skip',
@@ -138,7 +145,7 @@ test('marks a finding solved only when the check was repeated', () => {
   const before = run({ targets: [target('a')] }, { broken: [{ url: 'https://example.com/x', status: 404 }, { url: 'https://example.com/y', status: 404 }] });
   const status = (list) => list.map((f) => `${f.rule} ${f.status}${f.notRechecked ? ' not rechecked' : ''}`).sort();
   assert.deepEqual(status(recheck(before, run({}, { broken: [{ url: 'https://example.com/y', status: 404 }] }))), ['broken-link open', 'broken-link solved', 'target-comfort solved']);
-  assert.deepEqual(status(recheck(before, run({ status: 500 }))).filter((s) => s.startsWith('target')), ['target-comfort open not rechecked']);
+  assert.throws(() => recheck(before, run({ status: 500 })), /answered with an error/, 'an error page proves nothing');
   assert.deepEqual(status(recheck(before, run({ width: 1280 }))).filter((s) => s.startsWith('target')), ['target-comfort open not rechecked']);
   assert.deepEqual(status(recheck(before, run({ browser: 'firefox' }))).filter((s) => s.startsWith('target')), ['target-comfort open not rechecked']);
   assert.match(toMarkdown({ ...analyze(before), findings: recheck(before, run()) }, before), /✅ Solved/);
@@ -148,7 +155,7 @@ test('the plan names the pages and the time in bullets', () => {
   const text = plan(parseArgs(['http://a/', 'http://b/', '--cross-browser']));
   assert.match(text, /^- Pages: 2\n  - http:\/\/a\/\n  - http:\/\/b\/\n- Screenshots: 28 /);
   assert.match(text, /\n- Time: about \d+ to \d+ min\n/);
-  assert.match(text, /\n- Tokens: about 350,000 to 700,000$/);
+  assert.match(text, /\n- Tokens: about 450,000 to 800,000$/);
   const many = plan(parseArgs([...Array(60)].map((_, i) => `http://a/${i}`).concat('--cross-browser', '--page-types', '5')));
   assert.match(many, /^- Pages: 60 \(5 judged in full/);
   assert.match(many, /- Time: about [\d.]+ to [\d.]+ hours/);
@@ -177,4 +184,22 @@ test('a stopped capture goes on with --resume and keeps what it had', async () =
     server.close();
     rmSync(out, { recursive: true, force: true });
   }
+});
+
+test('sheets cover the whole page once and name every screenshot', () => {
+  const { PNG } = createRequire(new URL('../skills/all-in-one-ui-ux-audit/scripts/package.json', import.meta.url))('pngjs');
+  const dir = mkdtempSync(join(tmpdir(), 'sheets-')), pages = [];
+  mkdirSync(join(dir, 'screenshots'));
+  for (const [browser, width] of [['chromium', 375], ['chromium', 1440], ['firefox', 1440]]) {
+    const screenshot = `screenshots/${browser}-p1-${width}.png`;
+    writeFileSync(join(dir, screenshot), PNG.sync.write(new PNG({ width, height: 7000 })));
+    pages.push({ url: 'http://a.test/', browser, width, screenshot });
+  }
+  writeFileSync(join(dir, 'styles.json'), JSON.stringify({ pages }));
+  const sheets = sheetPlan(dir);
+  assert.deepEqual(sheets.map((s) => s.name), ['p1-desktop-1', 'p1-desktop-2', 'p1-phone', 'p1-browsers']);
+  const parts = sheets.filter((s) => s.name.includes('desktop')).flatMap((s) => s.cells), step = parts[1].from;
+  assert.deepEqual(parts.map((c) => c.from), [0, step, step * 2]);
+  assert.ok(step * 3 >= 7000);
+  rmSync(dir, { recursive: true, force: true });
 });

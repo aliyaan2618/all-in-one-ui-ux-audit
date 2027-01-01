@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { RULES } from './tests.mjs';
 
 const SEVERITY = ['Critical', 'High', 'Medium', 'Low'];
 const GROUP = new Set(['target-size', 'target-comfort', 'tiny-text', 'small-body-text', 'blank-without-rel', 'clipped-text', 'vertical-text', 'broken-image', 'distorted-image', 'no-focus-style', 'no-hover-style', 'html-invalid', 'console-warning', 'heading-skip', 'field-without-label', 'no-autocomplete', 'vague-link-text']);
@@ -50,8 +51,19 @@ export const family = (value) => value.split(',')[0].trim().replace(/^["']|["']$
 const isMono = (name) => /mono|monaco|fira code|consolas|courier|menlo/i.test(name);
 const count = (values) => values.reduce((m, v) => m.set(v, (m.get(v) ?? 0) + 1), new Map());
 
-export function analyze(data, config = {}) {
-  const findings = new Map();
+// Measured once per page, in one browser at one width.
+const ONCE = ['axe', 'keyboard-trap', 'no-focus-style', 'no-hover-style', 'html-invalid', 'motion-not-reduced', 'dark-contrast', 'text-zoom-overflow', 'lcp-slow', 'cls-high', 'cookies-before-consent', 'third-party-before-consent'];
+// These say something about each width.
+const PER_WIDTH = ['overflow-x', 'clipped-text', 'vertical-text', 'target-size', 'target-comfort', 'tiny-text', 'small-body-text', 'broken-image', 'distorted-image'];
+
+export function analyze(all, config = {}) {
+  const findings = new Map(), failed = new Map(all.pages.filter((p) => p.status >= 400).map((p) => [p.url, p.status]));
+  // An error page is not the page. Its own colors and texts say nothing.
+  // An address that ends on the sign-in page shows that page, not the one that was asked for.
+  const place = (u) => new URL(u).pathname.replace(/\/+$/, ''), away = new Map(all.pages.filter((p) => p.landed && place(p.landed) !== place(p.url) && ((p.fields ?? []).some((f) => f.type === 'password') || /log-?in|sign-?in|\bauth\b/i.test(place(p.landed))) && !/log-?in|sign-?in|\bauth\b/i.test(place(p.url))).map((p) => [p.url, new URL(p.landed).pathname]));
+  const data = { ...all, pages: all.pages.filter((p) => !(p.status >= 400) && !away.has(p.url)) };
+  if (!data.pages.length && away.size) throw new Error(`Every page led to the sign-in page (${[...away.values()][0]}), so nothing was tested. Sign in with login.mjs and pass --storage-state.`);
+  if (!data.pages.length) throw new Error(failed.size ? `Every page answered with an error (${[...failed].map(([u, s]) => `${s} ${u}`).join(', ')}), so nothing was tested. Check the address.` : 'No page could be captured, so nothing was tested.');
   const add = (rule, severity, area, evidence, fix, page) => {
     const key = `${rule}|${page?.url ?? 'site'}|${evidence}`;
     const found = findings.get(key);
@@ -66,7 +78,14 @@ export function analyze(data, config = {}) {
     });
   };
 
+  for (const [url, status] of failed) add('failed-request', status >= 500 ? 'Critical' : 'High', 'states', `the page itself answers ${status}`, 'Fix the address or the server. Nothing else was tested on it.', { url });
+  for (const [url, to] of away) add('failed-request', 'High', 'states', `the page leads to the sign-in page ${to}`, 'Sign in first, then capture it again. Nothing was tested on it.', { url });
+  for (const u of all.urls ?? []) { const why = all.failures.find((f) => f.url === u); if (why && !all.pages.some((p) => p.url === u)) add('failed-request', 'High', 'states', `the page did not load: ${why.error}`, 'Find out why it does not load. Nothing was tested on it.', { url: u }); }
+  const desk = new Map(data.pages.filter((p) => p.variants && p.axe).map((p) => [p.url, new Map(p.axe.violations.map((v) => [v.id, new Set(v.targets ?? [])]))]));
+
   for (const p of data.pages) {
+    // Where the page hides its own sideways scroll, what sticks out is lost instead.
+    if (!(p.horizontalOverflow > 1) && p.lost?.length) add('overflow-x', 'High', 'responsive', `content runs past the right edge and is cut off: ${p.lost.slice(0, 3).join('; ')}`, 'Let it wrap or shrink. Hiding the scroll bar hides the content too.', p);
     if (p.horizontalOverflow > 1) add('overflow-x', 'High', 'responsive', `page scrolls sideways; first culprit ${p.overflowing[0]?.selector ?? 'unknown'}`, 'Replace fixed widths, 100vw or negative margins with fluid sizing.', p);
     for (const e of p.clipped) add('clipped-text', 'High', 'responsive', `${e.selector} cuts off "${e.text}"`, 'Let the box grow or wrap the text.', p);
     for (const e of p.vertical) add('vertical-text', 'High', 'responsive', `${e.selector} stacks "${e.text}" one letter per line`, 'Give the column a minimum width or stack the layout.', p);
@@ -89,7 +108,9 @@ export function analyze(data, config = {}) {
     if (!p.lang) add('no-lang', 'Medium', 'accessibility', '<html> has no lang', 'Set the page language.', p);
     if (p.duplicateIds.length) add('duplicate-id', 'Medium', 'accessibility', p.duplicateIds.join(', '), 'Make every id unique.', p);
     if (p.placeholderText.length) add('placeholder-text', 'High', 'content', p.placeholderText.join(', '), 'Replace template or placeholder output with real content.', p);
-    for (const a of new Set(p.missingAnchors)) add('broken-anchor', 'Medium', 'links', `${a} has no target`, 'Add the id or fix the link.', p);
+    for (const a of new Set(p.missingAnchors.filter((a) => !/^#[/!]/.test(a)))) add('broken-anchor', 'Medium', 'links', `${a} has no target`, 'Add the id or fix the link.', p);
+    const dead = p.links.filter((l) => typeof l.raw === 'string' && !l.button && (['', '#'].includes(l.raw) || /^javascript:/i.test(l.raw)) && !/^(back to )?top$|^\W*$/i.test(l.text));
+    if (dead.length) add('broken-anchor', 'Low', 'links', `${dead.length} link(s) lead nowhere, e.g. "${dead[0].text}" goes to "${dead[0].raw}"`, 'Link to a page, or use a button.', p);
     for (const l of p.links.filter((l) => l.target === '_blank' && !/noopener|noreferrer/.test(l.rel))) add('blank-without-rel', 'Low', 'links', l.href, 'Add rel="noopener".', p);
     const h1 = p.headings.filter((h) => h.level === 1).length;
     if (h1 !== 1) add('h1-count', 'Low', 'typography', `${h1} h1 headings`, 'Use one h1 that names the page.', p);
@@ -100,23 +121,40 @@ export function analyze(data, config = {}) {
 
     for (const f of p.fields ?? []) {
       if (f.pasteBlocked) add('paste-blocked', 'High', 'forms', `${f.selector} blocks paste`, 'Remove the paste handler; it breaks password managers.', p);
-      if (!f.labelled) add('field-without-label', 'High', 'forms', `${f.selector} has no label`, 'Add a visible <label>; a placeholder is not one.', p);
+      if (f.label === 'none' || f.labelled === false) add('field-without-label', 'High', 'forms', `${f.selector} has no label`, 'Add a visible <label>; a placeholder is not one.', p);
+      else if (f.label === 'hidden' && !f.search) add('field-without-label', 'Medium', 'forms', `${f.selector} has a name only for screen readers. Others see just the hint inside, until they type`, 'Add a visible <label>.', p);
       if (f.type === 'text' && /e-?mail/.test(f.hint)) add('wrong-input-type', 'Medium', 'forms', `${f.selector} is type=text for an email`, 'Use type="email".', p);
       if ((f.type === 'password' || /e-?mail|phone|first.?name|last.?name/.test(f.hint)) && !f.autocomplete) add('no-autocomplete', 'Low', 'forms', `${f.selector} has no autocomplete`, 'Set the autocomplete token.', p);
     }
-    for (const l of p.links.filter((l) => /^(click here|here|read more|learn more|more)$/i.test(l.text))) add('vague-link-text', 'Low', 'links', `"${l.text}" to ${l.href}`, 'Say where the link goes.', p);
+    for (const name of p.pasteBlocked ?? []) add('paste-blocked', 'High', 'forms', `${name} blocks paste`, 'Remove the paste handler; it breaks password managers.', p);
+    const same = new Map();
+    for (const l of p.links.filter((l) => !l.named && l.text && l.text.length <= 30 && /^https?:/.test(l.href))) same.set(l.text, (same.get(l.text) ?? new Set()).add(l.href.split('#')[0]));
+    for (const [text, to] of same) if (to.size > 2) add('vague-link-text', 'Low', 'links', `"${text}" names ${to.size} links to different pages`, 'Say in the link, or in its aria-label, what each one opens.', p);
+    for (const l of p.links.filter((l) => /^(click here|here|read more|learn more|more|see more|details|link)\W*$/i.test(l.text))) add('vague-link-text', 'Low', 'links', `"${l.text}" to ${l.href}`, 'Say where the link goes.', p);
     for (const v of p.axe?.violations ?? []) {
       // These have their own, more specific rule above.
       if (['document-title', 'html-has-lang', 'target-size', 'image-alt'].includes(v.id) && v.id !== 'image-alt') continue;
       let detail = `${v.help} (${v.count} element${v.count > 1 ? 's' : ''}, e.g. ${v.nodes[0]?.target})`;
+      if (!p.variants && desk.has(p.url)) {
+        // The second look, at phone width: only what the wide page did not show.
+        const extra = (v.targets ?? []).filter((t) => !desk.get(p.url).get(v.id)?.has(t));
+        if (!extra.length) continue;
+        detail = `${v.help} (only on phones: ${extra.length} element${extra.length > 1 ? 's' : ''}, e.g. ${extra[0]})`;
+      }
+      // Text that is dimmed on purpose and hidden from screen readers is often decoration, but people still see it.
+      const decor = v.count > 0 && v.decor === v.count;
+      if (v.decor) detail += `; ${decor ? 'all' : v.decor} hidden from screen readers`;
       const d = v.nodes[0]?.data;
       if (v.id === 'color-contrast' && d?.fgColor && d?.bgColor) {
         const need = parseFloat(d.expectedContrastRatio) || 4.5;
         const better = passingColor(parseColor(d.fgColor), parseColor(d.bgColor), need);
         detail += `; ${d.fgColor} on ${d.bgColor} is ${d.contrastRatio}:1, try ${better}`;
       }
-      add(`axe-${v.id}`, AXE_SEVERITY[v.impact] ?? 'Medium', v.id === 'color-contrast' ? 'color' : 'accessibility', detail, 'Apply the axe-core rule guidance.', p);
+      add(`axe-${v.id}`, decor ? 'Low' : AXE_SEVERITY[v.impact] ?? 'Medium', v.id === 'color-contrast' ? 'color' : 'accessibility', detail, 'Apply the axe-core rule guidance.', p);
     }
+    const low = p.axe?.measured?.low ?? [], pale = low.filter((x) => !x.decor), dim = low.length - pale.length;
+    if (dim) add('axe-color-contrast', 'Low', 'color', `${dim} pale text(s) over a picture or layer, all hidden from screen readers, e.g. ${low.find((x) => x.decor).target}`, 'Fine for decoration. Darken what a visitor should read.', p);
+    if (pale.length) add('axe-color-contrast', 'High', 'color', `${pale.length} text(s) over a picture, gradient or layer are too pale, e.g. ${pale[0].target} is ${pale[0].got}:1, needs ${pale[0].need}:1`, 'Darken the text or calm the background.', p);
     if (p.keyboard?.trap) add('keyboard-trap', 'Critical', 'accessibility', `focus stays on ${p.keyboard.trap}`, 'Let Tab and Escape leave the element.', p);
     for (const label of p.keyboard?.noFocusStyle ?? []) add('no-focus-style', 'High', 'states', `${label} looks the same when focused`, 'Add a visible :focus-visible style.', p);
     for (const label of p.hover?.flat ?? []) add('no-hover-style', 'Low', 'states', `button "${label}" does not change on hover`, 'Add a hover style.', p);
@@ -181,7 +219,8 @@ export function analyze(data, config = {}) {
   const elements = sample.flatMap((p) => p.elements);
   const inferred = {};
 
-  const fonts = count(elements.filter((e) => e.text).map((e) => family(e.fontFamily)));
+  // Fields do not inherit the page's font unless told to, so they are the usual place for a stray one.
+  const fonts = count(elements.filter((e) => e.text || ['input', 'select', 'textarea'].includes(e.tag)).map((e) => family(e.fontFamily)));
   inferred.fonts = [...fonts.keys()];
   if (config.fonts) {
     const allowed = new Set(config.fonts.map((f) => f.toLowerCase()));
@@ -217,12 +256,15 @@ export function analyze(data, config = {}) {
   const radii = count(elements.map((e) => e.radius).filter((r) => r !== '0px' && !r.includes('%')));
   if (radii.size > 5) add('radius-variety', 'Low', 'layout-spacing', `${radii.size} corner radii: ${[...radii.keys()].join(', ')}`, 'Use a small radius scale.');
   const shadows = count(elements.map((e) => e.shadow).filter((s) => s !== 'none'));
+  const casts = [...shadows].flatMap(([s, n]) => [...s.matchAll(/(?:rgba?\([^)]*\)|#\w+)\s+(-?[\d.]+)px\s+(-?[\d.]+)px[^,]*/g)].filter((m) => !/inset/.test(m[0])).map((m) => [Number(m[1]), n])), left = casts.filter(([x]) => x <= -2).length, right = casts.filter(([x]) => x >= 2).length;
+  if (left && right) add('shadow-variety', 'Low', 'layout-spacing', 'some shadows fall to the left and others to the right', 'Keep one light direction.');
   if (shadows.size > 4) add('shadow-variety', 'Low', 'layout-spacing', `${shadows.size} shadow styles`, 'Use one or two elevation levels.');
   const spacing = elements.flatMap((e) => e.spacing);
   const off = spacing.filter((n) => Math.abs(n - Math.round(n / 4) * 4) > 0.5);
   if (spacing.length > 20 && off.length / spacing.length > 0.15) add('off-scale-spacing', 'Low', 'layout-spacing', `${Math.round((off.length / spacing.length) * 100)}% of margins, paddings and gaps are not multiples of 4px`, 'Use a 4px or 8px spacing scale.');
 
-  for (const [key, f] of findings) if (config.ignore?.includes(f.rule)) findings.delete(key);
+  const ignored = (rule) => config.ignore?.includes(rule) || (rule.startsWith('axe-') && config.ignore?.includes('axe'));
+  for (const [key, f] of findings) if (ignored(f.rule)) findings.delete(key);
 
   // Rules that repeat per element become one row per page, so the report stays readable.
   const grouped = new Map();
@@ -245,10 +287,46 @@ export function analyze(data, config = {}) {
   }
 
   const sorted = [...grouped.values()].sort((a, b) => SEVERITY.indexOf(a.severity) - SEVERITY.indexOf(b.severity));
-  const limits = [];
+  const limits = [], notRun = {}, nothing = {}, short = (urls) => urls.slice(0, 3).map((u) => new URL(u).pathname).join(', ') + (urls.length > 3 ? ` and ${urls.length - 3} more` : '');
+  // No data, no pass. A capture that failed leaves its tests open instead of letting them through.
+  const urls = [...new Set(data.pages.map((p) => p.url))], once = urls.filter((u) => !data.pages.some((p) => p.url === u && p.variants)), first = all.pages[0].browser, gaps = data.failures.filter((f) => f.browser === first && f.url !== '*');
+  if (once.length) for (const rule of ONCE) notRun[rule] = `Not measured on ${short(once)}: the capture at this width failed`;
+  if (gaps.length) for (const rule of PER_WIDTH) notRun[rule] = `Not captured: ${gaps.slice(0, 3).map((f) => `${new URL(f.url).pathname} at ${f.width}px`).join(', ')}`;
+  for (const u of new Set(gaps.map((f) => f.url))) if (!urls.includes(u)) for (const rule of Object.keys(RULES)) notRun[rule] ??= `${new URL(u).pathname} could not be captured`;
+  const phones = data.pages.filter((p) => p.width < 768);
+  if (!phones.length) for (const rule of ['target-size', 'target-comfort', 'small-body-text']) notRun[rule] = 'No phone width was captured';
+  const still = [...new Set(data.pages.filter((p) => p.finished === false).map((p) => p.url))];
+  if (still.length) limits.push(`${short(still)}: still showing a loading sign after 8s, so these results may describe a half-loaded page`);
+  const frames = [...new Set(data.pages.flatMap((p) => p.frames ?? []))];
+  if (frames.length) limits.push(`${frames.length} frame(s) from another page were not looked into: ${frames.slice(0, 3).join(', ')}`);
+  const huge = [...new Set(data.pages.filter((p) => p.uncounted).map((p) => p.url))];
+  if (huge.length) { limits.push(`${short(huge)}: only the first 15,000 elements were measured`); for (const rule of PER_WIDTH) notRun[rule] ??= `Only the first 15,000 elements of ${short(huge)} were measured`; }
+  for (const p of data.pages) if (p.keyboard?.controls && p.keyboard.reached < p.keyboard.controls * 0.85) for (const rule of ['no-focus-style', 'keyboard-trap']) notRun[rule] ??= `Tab reached only ${p.keyboard.reached} of ${p.keyboard.controls} controls on ${new URL(p.url).pathname}`;
+  // Where missing pages answer 200, a link to nowhere looks fine.
+  if (data.sites?.some((s) => s.notFound?.status === 200)) notRun['broken-link'] = 'The server answers 200 for pages that do not exist, so open the links and look';
+  if (data.links.leftOut?.length) limits.push(`${data.links.leftOut.length} link(s) that may end a session or delete something were not opened: ${data.links.leftOut.slice(0, 3).join(', ')}`);
+  for (const rule of config.ignore ?? []) nothing[rule] = 'You asked to leave it out, in audit.config.json.';
+  // Nothing to look at is not a pass either.
+  const none = (list, why, ...rules) => { if (!list.length) for (const rule of rules) nothing[rule] = why; }, links = data.pages.flatMap((p) => p.links ?? []), own = new Set(urls.map((u) => new URL(u).origin));
+  none(data.pages.flatMap((p) => p.images ?? []), 'There are no images.', 'broken-image', 'distorted-image');
+  none(data.pages.flatMap((p) => p.fields ?? []), 'There are no fields to type in.', 'paste-blocked', 'field-without-label');
+  none(links, 'There are no links.', 'vague-link-text', 'broken-link', 'broken-external-link', 'blank-without-rel');
+  none(links.filter((l) => l.target === '_blank'), 'No link opens a new tab.', 'blank-without-rel');
+  none(links.filter((l) => /^https?:/.test(l.href) && !own.has(new URL(l.href).origin)), 'There are no links to other sites.', 'broken-external-link');
+  if (data.pages.some((p) => p.hover) && data.pages.every((p) => !p.hover || p.hover.total === 0)) nothing['no-hover-style'] = 'There are no buttons.';
+  if (data.pages.some((p) => p.seo?.jsonLd === 0) && data.pages.every((p) => !p.seo?.jsonLd)) nothing['invalid-json-ld'] = 'There is no structured data.';
+  // Rules that only know English words cannot clear a page in another language.
+  const foreign = [...new Set(data.pages.filter((p) => p.lang && !/^en\b/i.test(p.lang)).map((p) => p.url))];
+  if (foreign.length) notRun['vague-link-text'] = `The script knows only English link words, and ${short(foreign)} is in another language`;
+  if (data.pages.some((p) => p.variants && p.fields?.length && p.pasteBlocked === undefined)) notRun['paste-blocked'] = 'Pasting was not tried, only the markup was read';
+  for (const p of data.pages.filter((p) => p.axe)) {
+    const open = [...(p.axe.measured?.unsure ? [`contrast of ${p.axe.measured.unsure}`] : []), ...(p.axe.incomplete ?? []).filter((v) => v.id !== 'color-contrast' || !p.axe.measured).map((v) => `${v.help} (${v.count}, e.g. ${v.nodes[0]?.target})`)];
+    if (open.length) notRun.axe ??= `axe could not decide, look at these yourself: ${[...new Set(open)].slice(0, 4).join('; ')}`;
+  }
+  for (const [url, status] of failed) limits.push(`${url} answered ${status} and was not tested`);
   for (const p of data.pages) {
-    if (p.keyboard?.capped) limits.push(`${p.url}: keyboard pass stopped at ${p.keyboard.stops} Tab presses`);
-    if (p.hover && p.hover.tested < p.hover.total) limits.push(`${p.url}: hover tested on ${p.hover.tested} of ${p.hover.total} buttons`);
+    if (p.keyboard?.capped) { limits.push(`${p.url}: keyboard pass stopped at ${p.keyboard.stops} Tab presses`); for (const rule of ['no-focus-style', 'keyboard-trap']) notRun[rule] ??= `Only the first ${p.keyboard.stops} controls were reached`; }
+    if (p.hover && p.hover.tested < p.hover.total) { limits.push(`${p.url}: hover tested on ${p.hover.tested} of ${p.hover.total} kinds of buttons`); notRun['no-hover-style'] ??= `Only ${p.hover.tested} of ${p.hover.total} kinds of buttons were tested`; }
     if (p.variants && !p.variants.dark.supported) limits.push(`${p.url}: no dark theme detected, dark contrast not tested`);
   }
   for (const h of data.headers ?? []) if (h.skipped) limits.push(`${h.host}: security headers not scanned (${h.skipped})`);
@@ -257,13 +335,14 @@ export function analyze(data, config = {}) {
   if (!data.externalLinks) limits.push('external links not checked (use --external-links)');
   else if (data.externalLinks.unverified.length) limits.push(`${data.externalLinks.unverified.length} external link(s) blocked automated checks`);
   // Rules this run could not test, so the report never shows them as passed.
-  const notRun = {};
   if (!data.headers?.some((h) => h.failed)) notRun['security-header'] = 'Security headers were not scanned';
+  const late = data.links.unverified?.length ?? 0;
+  if (data.links.skipped || late) notRun['broken-link'] ??= `${data.links.skipped} internal links were not checked and ${late} did not answer`;
   if (!data.externalLinks) notRun['broken-external-link'] = 'External links were not checked';
-  if (!data.pages.some((p) => p.variants?.dark.supported)) notRun['dark-contrast'] = 'No dark theme was found';
+  if (!data.pages.some((p) => p.variants?.dark.supported)) notRun['dark-contrast'] ??= data.pages.some((p) => p.darkClass) ? 'The styles hold a dark theme, but it could not be turned on' : 'No dark theme was found';
   if (!config.fonts) notRun['off-brand-font'] = 'No brand fonts were given';
   if (!config.primaryColor) notRun['off-primary-button'] = 'No brand color was given';
-  return { limits, notRun, findings: sorted, inferred: { ...inferred, used: { primaryColor: !config.primaryColor, fonts: !config.fonts } }, failures: data.failures };
+  return { v: 2, limits, notRun, nothing, findings: sorted, inferred: { ...inferred, used: { primaryColor: !config.primaryColor, fonts: !config.fonts } }, failures: data.failures };
 }
 
 // Where to see the problem: the page, at the element when it has an id.
@@ -326,7 +405,8 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   }
   const data = JSON.parse(readFileSync(join(dir, 'styles.json'), 'utf8'));
   const config = options['--config'] ? JSON.parse(readFileSync(options['--config'], 'utf8')) : {};
-  const result = analyze(data, config);
+  let result;
+  try { result = analyze(data, config); } catch (e) { console.error(e.message); process.exit(1); }
   result.pages = [...new Set(data.pages.map((p) => p.url))];
   if (options['--previous']) {
     const previous = JSON.parse(readFileSync(join(options['--previous'], 'findings.json'), 'utf8'));

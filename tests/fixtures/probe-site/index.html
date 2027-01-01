@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Probe</title>
+<style>
+body{margin:0;font:1rem/1.5 sans-serif}
+.bar{position:sticky;top:0;height:300px;background:#eee}
+.row{position:relative;height:2rem;font-size:16px}.row span{position:absolute;left:0}.row b{position:absolute;left:120px;white-space:nowrap}
+.wide{max-width:none}.tight{line-height:1.1;width:300px}
+.up{text-transform:uppercase}
+.all{transition:all .2s}
+.fixed{height:20px;overflow:hidden;width:120px;white-space:nowrap}
+.card{height:60px;overflow:hidden;width:220px}</style></head>
+<body>
+<div class="bar">Pinned bar</div>
+<main>
+<h1>Probe page</h1>
+<div class="row"><span>Resources menu</span><b>Sign up now</b></div>
+<p class="wide">This paragraph is far too wide on a desktop screen because nothing limits its width, so each line holds many more than ninety characters and the eye loses its place when it moves to the next line of the text.</p>
+<p class="tight">This paragraph has lines that sit too close together, which makes it hard to read for anyone who is a little tired today.</p>
+<p class="up">Label text</p>
+<div class="card"><p id="low">First line of the card and then more text that no longer fits when the letters stand wider apart than usual.</p></div>
+<div class="fixed">Exactly fits here</div>
+<input aria-label="Town" placeholder="Your town" id="town"><style>#town::placeholder{color:#bbb}</style>
+<button class="all">Press</button>
+<a href="http://other.test/">Insecure</a> <a href="#gone">Gone</a>
+<p>It's here... with straight quotes.</p>
+<table><tr><td>Row</td><td>12</td></tr><tr><td>Row</td><td>1,200</td></tr></table>
+<p id="late">Waiting</p><canvas id="rain" width="300" height="200"></canvas>
+<div style="height:3000px"></div>
+</main>
+<script>const v = localStorage.getItem('state'); if (v) JSON.parse(v); else localStorage.setItem('state', '{}');</script>
+<script>setTimeout(() => { document.querySelector('#late').textContent = 'Changed once, late'; }, 9000);
+const pen = document.querySelector('#rain').getContext('2d'); let at = 0; setInterval(() => { pen.fillStyle = '#fff'; pen.fillRect(0, 0, 300, 200); pen.fillStyle = '#c00'; pen.fillRect((at += 9) % 260, 60, 40, 80); }, 60);</script>
+</body>
+</html>

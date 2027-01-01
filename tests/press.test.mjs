@@ -13,12 +13,14 @@ test('presses every button in three browsers and sends no data', async () => {
   await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
   const out = mkdtempSync(join(tmpdir(), 'press-'));
   try {
-    const results = await press(parseArgs([`http://127.0.0.1:${server.address().port}/`, '--out', out]));
+    const results = await press(parseArgs([`http://127.0.0.1:${server.address().port}`, '--out', out]));
     assert.equal(results.length, 3);
     for (const r of results) {
       const by = Object.fromEntries(r.pressed.map((p) => [p.label, p]));
       assert.equal(by.Works.result, 'ok', r.browser);
       assert.equal(by.Dead.result, 'nothing happened', r.browser);
+      assert.equal(by.Ripple.result, 'nothing happened', `${r.browser}: a ripple is no answer`);
+      if (r.browser === 'chromium') assert.ok(by['Goes away'].lostFocus, 'focus falls to the page');
       assert.match(by.Broken.result, /^error/, r.browser);
       assert.match(by.Saves.blocked, /^POST/, r.browser);
       assert.match(by['Inside menu'].result, /^nothing happened \(only visible after/, r.browser);

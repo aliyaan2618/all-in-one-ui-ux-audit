@@ -1,7 +1,7 @@
 <!doctype html>
 <html >
 <head><meta charset="utf-8"><link rel="icon" href="data:,"><style>body{margin:0;font-family:Arial} .wide{width:900px} .tiny{font-size:9px} .low{color:#aaa;background:#fff} button{outline:none;border:0;background:#c00;color:#fff;padding:0;width:18px;height:18px;overflow:hidden} .clip{width:60px;overflow:hidden;white-space:nowrap} .a{font-family:Georgia} .b{font-family:"Courier New"} .c{font-family:Verdana} .d{font-family:Tahoma}</style><meta name="robots" content="noindex"><script type="application/ld+json">{bad</script></head>
-<body>
+<body><h1>Second title</h1><p id="push">Pushed down</p>
 <div class="wide" style="width:1500px">wide block</div>
 <input type="text" placeholder="Email" onpaste="return false"> <a href="#dup">click here</a>
 <p class="tiny">tiny text</p>
@@ -21,4 +21,14 @@
 <div style="width:50rem">grows with text size</div>
 <ul><div>not a list item</div></ul>
 <script>document.cookie="tracker=1"</script>
+<input type="text" aria-label="City" placeholder="City"><input type="text" id="code"><label for="code">Code</label>
+<script>document.querySelector('#code').addEventListener('paste', (e) => e.preventDefault())</script>
+<a href="#">Pricing</a>
+<p id="faint" style="color:#fff;background:linear-gradient(90deg,#fff,#ddd);width:300px">Pale words on a pale gradient</p>
+<shadow-card></shadow-card>
+<p style="width:12px;word-break:break-all;font-size:16px">Letters</p>
+<img alt="" width="300" height="30" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==">
+<a href="https://other.test/" target="_blank">Other site</a>
+<script>setTimeout(() => { const d = document.createElement('div'); d.style.height = '600px'; document.body.prepend(d); }, 300)</script>
+<script>customElements.define('shadow-card', class extends HTMLElement { connectedCallback() { this.attachShadow({ mode: 'open' }).innerHTML = '<p style="font-size:7px">inside a component</p>'; } })</script>
 </body></html>

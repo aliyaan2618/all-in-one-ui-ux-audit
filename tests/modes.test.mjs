@@ -15,8 +15,10 @@ test('finds blocked-storage failures and covered focus', async () => {
   try {
     const [r] = await modes([`http://127.0.0.1:${server.address().port}/`], out);
     assert.equal(r.normalErrors, 0);
+    assert.ok(r.print.bars.length === 1 && !r.print.rules, 'the fixed bar prints on every sheet');
     assert.ok(r.storageBlocked.broken && r.storageBlocked.errors.length === 1);
-    assert.deepEqual(r.focus.covered.map((c) => c.control), ['Hidden link']);
+    assert.ok(r.focus.covered.some((c) => c.control === 'Hidden link' && c.width === 1440));
+    assert.deepEqual(r.focus.unseen, ['Ghost'], 'an invisible control that takes focus');
     assert.ok(Object.values(r.screenshots).length === 6 && Object.values(r.screenshots).every((f) => existsSync(join(out, f))));
   } finally {
     server.close();

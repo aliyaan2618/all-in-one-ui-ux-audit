@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { starter } from '../skills/all-in-one-ui-ux-audit/scripts/start.mjs';
-import { RULES, TESTS, ruleId } from '../skills/all-in-one-ui-ux-audit/scripts/tests.mjs';
+import { MERGED, RULES, TESTS, ruleId } from '../skills/all-in-one-ui-ux-audit/scripts/tests.mjs';
 import { CHECKS, check, cropAround, results, toHtml, toMarkdown, unfinished, verdict } from '../skills/all-in-one-ui-ux-audit/scripts/report.mjs';
 
 const finding = (over = {}) => ({ id: '1', severity: 'High', title: 'Menu <b>', evidence: 'a | b', fix: 'Fix it', link: 'https://example.com/#menu', tests: ['A11-02'], ...over });
@@ -70,9 +70,9 @@ test('the full list gives every test one result and refuses gaps', () => {
   const rows = results(report({ results: { ...notes, 'CLR-08': { status: 'skipped', why: 'No dark theme.' } } }), measured());
   assert.equal(rows.length, TESTS.length + Object.keys(CHECKS).length);
   const by = Object.fromEntries(rows.map((r) => [r.id, r.status]));
-  assert.deepEqual([by['A11-02'], by['CLR-08'], by['RSP-01'], by['overflow-x']], ['fail', 'skipped', 'pass', 'pass']);
-  const { 'RSP-01': gone, ...rest } = notes;
-  assert.match(errors({ results: rest }), /without a result \(1\): RSP-01/);
+  assert.deepEqual([by['A11-02'], by['CLR-08'], by['RSP-02'], by['overflow-x']], ['fail', 'skipped', 'pass', 'pass']);
+  const { 'RSP-02': gone, ...rest } = notes;
+  assert.match(errors({ results: rest }), /without a result \(1\): RSP-02/);
   assert.match(errors({}, measured({ findings: [{ rule: 'axe-label', status: 'open' }] })), /explains them: axe/);
   assert.match(errors({}, measured({ notRun: { 'security-header': 'Not scanned' } })), /without a result \(1\): security-header/);
   assert.equal(errors({ dropped: [{ test: 'axe', why: 'Hidden preview' }] }, measured({ findings: [{ rule: 'axe-label', status: 'open' }] })), '');
@@ -90,17 +90,19 @@ test('the starter lists every test, keeps drafts and gaps from passing, and inve
   const dir = mkdtempSync(join(tmpdir(), 'start-'));
   const page = { url: 'http://localhost:3000/a.html', width: 1280, browser: 'chromium' };
   const row = { rule: 'axe-label', severity: 'High', page: page.url, widths: [1280], browsers: ['chromium'], evidence: 'x'.repeat(300), fix: 'Label it', link: page.url, screenshot: null, status: 'open' };
-  const found = { findings: [row, { ...row, rule: 'axe-image-alt' }], notRun: { 'dark-contrast': 'No dark theme', 'broken-external-link': 'Not checked' } };
+  const found = { findings: [row, { ...row, rule: 'axe-image-alt' }, { ...row, evidence: 'Another place' }], notRun: { 'dark-contrast': 'No dark theme', 'broken-external-link': 'Not checked' } };
   writeFileSync(join(dir, 'styles.json'), JSON.stringify({ capturedAt: '2026-01-31T00:00:00Z', pages: [page], links: { checked: 3, skipped: 0 }, externalLinks: null, headers: null }));
   writeFileSync(join(dir, 'findings.json'), JSON.stringify(found));
   try {
-    const first = starter(dir);
-    assert.equal(first.findings.length, 1);
+    const { report: first, checklist } = starter(dir);
+    assert.match(checklist, /- \*\*RSP-02\*\* No overlap/);
+    assert.ok(!checklist.includes('**LAY-05**'), 'one page has no other pages to match');
+    assert.deepEqual(first.findings.map((f) => f.tests), [['axe-label'], ['axe-image-alt']], 'each axe rule is confirmed by itself');
     assert.equal(first.findings[0].also.length, 1);
     assert.ok(Object.values(first.results).every((r) => typeof r === 'object'), 'no test is passed in advance');
     const problems = check(first, dir, found).join('\n');
     assert.match(problems, /finding 1: still a draft/);
-    assert.match(problems, /without a result \(\d+\): .*RSP-01/);
+    assert.match(problems, /without a result \(\d+\): .*RSP-02/);
     assert.ok(!/there is no test|is \d+ characters/.test(problems), problems);
     assert.ok(unfinished(first).includes('speed') && unfinished(first).includes('firefox'));
   } finally {
@@ -121,4 +123,29 @@ test('several pages: each is listed, each type is judged, and findings can be fi
   assert.match(html, /<select id="page"/);
   assert.match(md, /\| \/blog\/2 \| article \| Measured by scripts \| 2 \|/);
   assert.ok(!toHtml(report(), '.', measured()).includes('<select id="page"'));
+});
+
+test('merged tests: each has a living successor, is gone from the references, and old reports still work', () => {
+  const alive = new Set([...TESTS.map((t) => t.id), ...Object.keys(CHECKS)]);
+  assert.deepEqual(Object.entries(MERGED).filter(([, to]) => !alive.has(to)), []);
+  assert.deepEqual(Object.keys(MERGED).filter((id) => alive.has(id)), []);
+  const folder = new URL('../skills/all-in-one-ui-ux-audit/references/', import.meta.url);
+  const text = readdirSync(folder).map((f) => readFileSync(new URL(f, folder), 'utf8')).join('');
+  assert.deepEqual(Object.keys(MERGED).filter((id) => text.includes(`**${id}**`)), []);
+
+  const old = report({ findings: [finding({ tests: ['CMP-10', 'STR-10'] })], results: { ...notes, 'STA-15': 'Checked', REG: { status: 'skipped', why: 'Nothing to compare.' } }, checks: checks({ judged: { status: 'run', detail: 'x' } }) });
+  assert.deepEqual(check(old, undefined, measured()), []);
+  const by = Object.fromEntries(results(old, measured()).map((r) => [r.id, r.status]));
+  assert.deepEqual([by['CNT-06'], by['FRM-09'], by['CMP-10']], ['fail', 'fail', undefined]);
+  // A note under a merged id must not hide what a script measured.
+  assert.match(errors({ results: { ...notes, 'RSP-01': 'Looks fine' } }, measured({ findings: [{ rule: 'overflow-x', status: 'open' }] })), /explains them: overflow-x/);
+});
+
+test('one note can pass several tests, within reason', () => {
+  const ids = TESTS.filter((t) => !t.scripted && t.id !== 'A11-02').map((t) => t.id), rest = Object.fromEntries(ids.slice(3).map((id) => [id, 'Checked']));
+  const shared = { ...rest, [ids.slice(0, 3).join(', ')]: 'Seen on the desktop sheet' };
+  assert.equal(errors({ results: shared }), '');
+  assert.equal(results(report({ results: shared }), measured()).find((t) => t.id === ids[1]).note, 'Seen on the desktop sheet');
+  assert.match(errors({ results: { ...rest, [ids.slice(0, 14).join(', ')]: 'Fine' } }), /at most 12 tests can share one note/);
+  assert.match(errors({ results: { ...shared, 'POL-01, NOPE-1': 'Fine' } }), /there is no test "POL-01, NOPE-1"/);
 });

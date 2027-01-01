@@ -319,7 +319,7 @@ ${worst ? `<a class="btn main" href="#findings/${worst}">See ${plural(severities
 <ul class="points">${m.summary.map((s) => `<li>${icon('next')}<span>${rich(s)}</span></li>`).join('')}</ul></section>
 <section class="card"><header><div><h2>Tests</h2><p class="big">${rows.length}<span class="badge">${count('pass')} passed</span></p></div><a class="btn" href="#tests">View all</a></header>
 <div class="bar" aria-hidden="true">${counts.map(([k, n]) => `<i style="flex:${n};background:${STATUS[k][2]}"></i>`).join('')}</div>
-<ul class="lines">${counts.map(([k, n]) => `<li><a href="#tests/${slug(k)}">${dot(STATUS[k][2])}${STATUS[k][0]}<b>${n}</b><small>${Math.round((n / rows.length) * 100)}%</small></a></li>`).join('')}</ul></section>
+<ul class="lines">${counts.map(([k, n]) => `<li><a href="#tests/${slug(k)}">${dot(STATUS[k][2])}${STATUS[k][0]}<b>${n}</b><small>${Math.round((n / rows.length) * 100)}%</small></a></li>`).join('')}</ul>${m.basis?.length ? `<p class="where">Passes: ${m.basis.map(([text, n]) => `${n} ${esc(text)}`).join(', ')}</p>` : ''}</section>
 <section class="card"><header><div><h2>Findings solved</h2><p class="big">${solved} of ${total}<span class="badge${total - solved ? ' bad' : ''}">${total - solved} open</span></p></div><a class="btn" href="#findings">View all</a></header>
 <div class="bar" role="img" aria-label="${solved} of ${total} findings solved"><i style="flex:${solved};background:#1f9d63;min-width:0"></i><i style="flex:${Math.max(total - solved, total ? 0 : 1)};background:#e4e6ea;min-width:0"></i></div>
 ${severities.map(([s, n]) => `<a class="sev" href="#findings/${s}"><span>${s}</span><i style="width:${(n / most) * 100}%;background:${SEVERITY[s]}"></i><b>${n}</b></a>`).join('')}</section>
