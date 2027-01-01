@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.8
 
 - Every audit asks for your approval first. It shows the time, the tokens, how many browsers run at once and whether the Claude cloud can help. The script refuses to start without it.
 - Less waiting: the agent judges the screenshots while buttons, forms and speed are still being tested.
